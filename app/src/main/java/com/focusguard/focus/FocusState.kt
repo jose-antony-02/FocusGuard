@@ -29,7 +29,10 @@ class FocusState(
 ) {
     private val focusMode = UntilTimestamp(prefs, KEY_FOCUS_END)
     private val session = UntilTimestamp(prefs, KEY_SESSION_END)
+    /** The locks that block the selected apps. */
     private val reasons: List<LockReason> = listOf(focusMode, session)
+    /** Locks the whole phone, so it is kept apart from the app locks. */
+    private val night = NightLock(prefs)
 
     init {
         migrateLegacyState()
@@ -72,12 +75,47 @@ class FocusState(
     /** True when blocked apps must be blocked at this moment. */
     fun isBlockingNow(): Boolean = isLocked() && overrideEndsAt() == null
 
+    val nightEnabled: Boolean get() = night.enabled
+    val nightStartMinute: Int get() = night.startMinute
+    val nightEndMinute: Int get() = night.endMinute
+
+    /** End of the current Night Lock (schedule or test), or null. */
+    fun nightEndsAt(): Long? = night.activeUntil(time.now(), time.zone())
+
+    fun isNightBlockingNow(): Boolean = nightEndsAt() != null && overrideEndsAt() == null
+
+    /** Whether a schedule of these times would be locking at this moment. */
+    fun nightWouldBeActive(start: Int, end: Int): Boolean =
+        night.scheduledEnd(time.now(), time.zone(), start, end) != null
+
+    // While Night Lock is on, even during an override, nothing about it can change.
+
+    fun setNightSchedule(start: Int, end: Int): Boolean {
+        if (start == end || nightEndsAt() != null) return false
+        night.save(start, end)
+        return true
+    }
+
+    fun setNightEnabled(enabled: Boolean): Boolean {
+        if (nightEndsAt() != null) return false
+        night.saveEnabled(enabled)
+        return true
+    }
+
+    fun startNightTest(): Boolean {
+        if (nightEndsAt() != null) return false
+        prefs.edit().remove(KEY_OVERRIDE_FROM).remove(KEY_OVERRIDE_UNTIL).apply()
+        night.beginTest(time.now())
+        return true
+    }
+
     /** The next moment at which the state changes by itself, or null. */
     fun nextChangeAt(): Long? {
         val now = time.now()
         val zone = time.zone()
         val ends = reasons.mapNotNull { it.activeUntil(now, zone) }
-        return (ends + listOfNotNull(overrideEndsAt())).minOrNull()
+        val others = listOfNotNull(overrideEndsAt(), nightEndsAt(), night.nextStart(now, zone))
+        return (ends + others).minOrNull()
     }
 
     /** The next time the clock shows the reset time, strictly after now. */
@@ -110,13 +148,14 @@ class FocusState(
     fun stopSession() = unlock(KEY_SESSION_END)
 
     /** Pauses all blocking; it resumes by itself when the time is up. */
-    fun startOverride(minutes: Int = OVERRIDE_MINUTES) {
-        if (!isLocked()) return
+    fun startOverride(minutes: Int = OVERRIDE_MINUTES): Boolean {
+        if (!isLocked() && nightEndsAt() == null) return false
         val now = time.now()
         prefs.edit()
             .putLong(KEY_OVERRIDE_FROM, now)
             .putLong(KEY_OVERRIDE_UNTIL, now + minutes * MINUTE)
             .apply()
+        return true
     }
 
     /** Tidies up after locks that have run out. Safe to call at any time. */
