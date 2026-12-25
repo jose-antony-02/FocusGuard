@@ -21,6 +21,7 @@ import com.focusguard.data.AppDatabase
 import com.focusguard.service.FocusGuardAccessibilityService
 import com.focusguard.ui.AppSelectionActivity
 import com.focusguard.ui.SessionActivity
+import com.focusguard.ui.setContentWithToolbar
 import com.focusguard.ui.StatsActivity
 import java.util.Calendar
 import java.util.Locale
@@ -60,7 +61,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
+        setContentWithToolbar(R.layout.activity_main)
+        title = ""
 
         Log.d(TAG, "onCreate: Initializing FocusGuard")
 

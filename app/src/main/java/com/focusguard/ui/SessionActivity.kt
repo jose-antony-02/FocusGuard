@@ -33,7 +33,7 @@ class SessionActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_session)
+        setContentWithToolbar(R.layout.activity_session)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = "Focus Session"
 

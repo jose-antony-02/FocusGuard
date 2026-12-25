@@ -39,7 +39,7 @@ class AppSelectionActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_app_selection)
+        setContentWithToolbar(R.layout.activity_app_selection)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = "Select Apps to Block"
 
@@ -49,6 +49,10 @@ class AppSelectionActivity : AppCompatActivity() {
         tvEmpty = findViewById(R.id.tvEmpty)
 
         recyclerView.layoutManager = LinearLayoutManager(this)
+        adapter = AppListAdapter(mutableListOf()) { app, isBlocked ->
+            updateAppStatus(app, isBlocked)
+        }
+        recyclerView.adapter = adapter
 
         Log.d(TAG, "Starting to load apps...")
         loadApps()
@@ -99,10 +103,7 @@ class AppSelectionActivity : AppCompatActivity() {
         tvEmpty.visibility = View.GONE
         recyclerView.visibility = View.VISIBLE
 
-        adapter = AppListAdapter(allApps.toMutableList()) { app, isBlocked ->
-            updateAppStatus(app, isBlocked)
-        }
-        recyclerView.adapter = adapter
+        adapter.updateData(allApps.toMutableList())
     }
 
     private fun getInstalledApps(): List<InstalledApp> {
