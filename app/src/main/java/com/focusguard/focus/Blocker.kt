@@ -30,7 +30,8 @@ class BlockGate(private val cooldownMillis: Long = 1500) {
 
 object Blocker {
     private const val SYSTEM_UI = "com.android.systemui"
-    private const val BLOCK_SCREEN_DELAY = 150L
+    // Android refuses background launches for about 500 ms after "Home".
+    private const val BLOCK_SCREEN_DELAY = 700L
     private val gate = BlockGate()
     private val handler = Handler(Looper.getMainLooper())
 
@@ -38,7 +39,7 @@ object Blocker {
     fun isTransient(context: Context, packageName: String): Boolean =
         packageName == SYSTEM_UI || packageName in keyboards(context)
 
-    private fun keyboards(context: Context): Set<String> =
+    fun keyboards(context: Context): Set<String> =
         context.getSystemService(InputMethodManager::class.java)
             .enabledInputMethodList.map { it.packageName }.toSet()
 
