@@ -33,6 +33,9 @@ class AppListAdapter(
         holder.ivIcon.setImageDrawable(app.icon)
         holder.tvName.text = app.appName
         holder.tvPackage.text = app.packageName
+        // A recycled row still has the previous app's listener: detach it before
+        // setting the tick, otherwise scrolling edits the block list.
+        holder.cbBlock.setOnCheckedChangeListener(null)
         holder.cbBlock.isChecked = app.isBlocked
 
         holder.cbBlock.setOnCheckedChangeListener { _, isChecked ->
