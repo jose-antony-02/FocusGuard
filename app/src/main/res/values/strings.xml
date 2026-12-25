@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FocusGuard</string>
+    <string name="channel_name">FocusGuard Service</string>
+    <string name="channel_description">Monitors app usage to enforce focus mode</string>
+    <string name="accessibility_service_description">FocusGuard Accessibility Service helps detect and block distracting apps during focus time. This service monitors app switching and window changes to reliably enforce your focus sessions.</string>
+</resources>
