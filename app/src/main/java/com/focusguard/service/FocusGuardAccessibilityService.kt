@@ -3,138 +3,97 @@ package com.focusguard.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
-import android.content.SharedPreferences
-import android.util.Log
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
-import com.focusguard.BlockActivity
-import com.focusguard.MainActivity
-import com.focusguard.data.AppDatabase
-import java.util.Calendar
+import com.focusguard.focus.Blocker
+import com.focusguard.focus.FocusState
 
 class FocusGuardAccessibilityService : AccessibilityService() {
 
-    private val TAG = "FocusGuardAccessibility"
-    private lateinit var prefs: SharedPreferences
-    private lateinit var database: AppDatabase
-    private var lastDetectedPackage = ""
+    private val handler = Handler(Looper.getMainLooper())
+
+    /**
+     * Events alone miss some cases: a lock or the end of an override while a
+     * blocked app is already open. So also look at the active window regularly.
+     */
+    private val tick = object : Runnable {
+        override fun run() {
+            if (getSystemService(PowerManager::class.java).isInteractive &&
+                FocusState.get(this@FocusGuardAccessibilityService).isBlockingNow()
+            ) {
+                activePackage()?.let { check(it) }
+            }
+            handler.postDelayed(this, TICK_MILLIS)
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        Log.d(TAG, "Accessibility Service connected")
-
-        prefs = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
-        database = AppDatabase.getInstance(this)
-
-        // Configure the service
         serviceInfo = serviceInfo.apply {
-            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             packageNames = null // Monitor all packages
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             notificationTimeout = 100
             flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
         }
+        isConnected = true
+        handler.removeCallbacks(tick)
+        handler.post(tick)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val packageName = event.packageName?.toString() ?: return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val packageName = event.packageName?.toString() ?: return
+        if (Blocker.isTransient(this, packageName)) return
 
-            // Skip if same as last detected
-            if (packageName == lastDetectedPackage) return
-
-            Log.d(TAG, "Window changed to: $packageName")
-
-            // Check if we should block this app
-            if (shouldBlockApp(packageName)) {
-                Log.d(TAG, "Blocking app: $packageName")
-                lastDetectedPackage = packageName
-                blockApp(packageName)
-            }
+        val active = activePackage()
+        if (active != null && active != packageName) {
+            // Either a late event from an app already left, or the active window
+            // has not caught up yet. Look again shortly.
+            handler.postDelayed({ if (activePackage() == packageName) check(packageName) }, RECHECK_MILLIS)
+            return
         }
+        check(packageName)
     }
 
-    override fun onInterrupt() {
-        Log.d(TAG, "Service interrupted")
-    }
-
-    private fun shouldBlockApp(packageName: String): Boolean {
-        // Don't block ourselves
-        if (packageName == applicationContext.packageName) return false
-
-        // Check if in restricted mode
-        if (!isRestrictedMode()) return false
-
-        // Check if emergency override is active
-        if (isEmergencyOverridden()) return false
-
-        // Check if app is in blocked list
-        return database.isAppBlocked(packageName)
-    }
-
-    private fun isRestrictedMode(): Boolean {
-        if (!prefs.getBoolean(MainActivity.KEY_RESTRICTION_ACTIVE, false)) return false
-
-        val resetHour = prefs.getInt(MainActivity.KEY_RESET_HOUR, 22)
-        val resetMinute = prefs.getInt(MainActivity.KEY_RESET_MINUTE, 0)
-        val startDay = prefs.getInt(MainActivity.KEY_RESTRICTION_START_DAY, -1)
-
-        val now = Calendar.getInstance()
-        val currentTime = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-        val resetTime = resetHour * 60 + resetMinute
-        val currentDay = now.get(Calendar.DAY_OF_YEAR)
-
-        return if (currentDay == startDay) {
-            currentTime >= resetTime
+    private fun check(packageName: String) {
+        if (Blocker.isTransient(this, packageName)) return
+        if (Blocker.mustBlock(this, FocusState.get(this), packageName)) {
+            Blocker.block(this, packageName) { performGlobalAction(GLOBAL_ACTION_HOME) }
         } else {
-            true
+            Blocker.userIsElsewhere()
         }
     }
 
-    private fun isEmergencyOverridden(): Boolean {
-        val emergencyActive = prefs.getBoolean(MainActivity.KEY_EMERGENCY_OVERRIDE, false)
-        val emergencyUntil = prefs.getLong(MainActivity.KEY_EMERGENCY_UNTIL, 0)
-        val now = System.currentTimeMillis()
+    private fun activePackage(): String? = rootInActiveWindow?.packageName?.toString()
 
-        return if (emergencyActive && now < emergencyUntil) {
-            true
-        } else {
-            // Clear expired emergency override
-            if (emergencyActive) {
-                prefs.edit()
-                    .remove(MainActivity.KEY_EMERGENCY_OVERRIDE)
-                    .remove(MainActivity.KEY_EMERGENCY_UNTIL)
-                    .apply()
-            }
-            false
-        }
+    override fun onInterrupt() = Unit
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        stopWatching()
+        return super.onUnbind(intent)
     }
 
-    private fun blockApp(packageName: String) {
-        // Get app name
-        val appName = try {
-            packageManager.getApplicationLabel(
-                packageManager.getApplicationInfo(packageName, 0)
-            ).toString()
-        } catch (e: Exception) {
-            packageName
-        }
+    override fun onDestroy() {
+        stopWatching()
+        super.onDestroy()
+    }
 
-        // Record the attempt
-        database.recordBlockedAttempt(packageName, appName)
-
-        // Launch the block activity
-        val intent = Intent(this, BlockActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("blocked_package", packageName)
-        }
-        startActivity(intent)
-
-        // Perform global home action to go back
-        performGlobalAction(GLOBAL_ACTION_HOME)
+    private fun stopWatching() {
+        isConnected = false
+        handler.removeCallbacksAndMessages(null)
     }
 
     companion object {
+        private const val TICK_MILLIS = 1000L
+        private const val RECHECK_MILLIS = 300L
+
+        /** True while the system has this service running in our process. */
+        var isConnected = false
+            private set
+
         fun isEnabled(context: android.content.Context): Boolean {
             val am = context.getSystemService(ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
             val enabledServices = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)

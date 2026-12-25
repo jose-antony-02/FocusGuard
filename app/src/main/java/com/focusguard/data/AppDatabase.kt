@@ -4,9 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.focusguard.data.models.DailyStats
 import com.focusguard.data.models.BlockedAttempt
+import com.focusguard.focus.FocusLog
 import java.util.*
 
-class AppDatabase private constructor(context: Context) {
+class AppDatabase private constructor(context: Context) : FocusLog {
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -163,28 +164,21 @@ class AppDatabase private constructor(context: Context) {
         return prefs.getLong(KEY_TOTAL_FOCUS_TIME, 0)
     }
 
-    fun startFocusSession() {
-        prefs.edit().putLong(KEY_CURRENT_SESSION_START, System.currentTimeMillis()).apply()
+    override fun isOpen(): Boolean = prefs.getLong(KEY_CURRENT_SESSION_START, 0) > 0
+
+    override fun begin(at: Long) {
+        prefs.edit().putLong(KEY_CURRENT_SESSION_START, at).apply()
     }
 
-    fun endFocusSession(): Long {
+    override fun end(at: Long) {
         val startTime = prefs.getLong(KEY_CURRENT_SESSION_START, 0)
-        if (startTime > 0) {
-            val duration = (System.currentTimeMillis() - startTime) / 60000 // minutes
-            updateTodayFocusTime(duration.toInt())
-            prefs.edit().remove(KEY_CURRENT_SESSION_START).apply()
-            return duration
-        }
-        return 0
+        if (startTime <= 0) return
+        updateTodayFocusTime(((at - startTime).coerceAtLeast(0) / 60000).toInt())
+        prefs.edit().remove(KEY_CURRENT_SESSION_START).apply()
     }
 
-    fun getCurrentSessionDuration(): Long {
-        val startTime = prefs.getLong(KEY_CURRENT_SESSION_START, 0)
-        return if (startTime > 0) System.currentTimeMillis() - startTime else 0
-    }
-
-    fun isSessionActive(): Boolean {
-        return prefs.getLong(KEY_CURRENT_SESSION_START, 0) > 0
+    override fun discard() {
+        prefs.edit().remove(KEY_CURRENT_SESSION_START).apply()
     }
 
     fun clearOldData(daysToKeep: Int = 30) {

@@ -7,7 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.text.format.DateUtils
 import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
@@ -18,12 +21,15 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.cardview.widget.CardView
 import com.focusguard.data.AppDatabase
+import com.focusguard.focus.FocusController
+import com.focusguard.focus.FocusState
 import com.focusguard.service.FocusGuardAccessibilityService
 import com.focusguard.ui.AppSelectionActivity
 import com.focusguard.ui.SessionActivity
 import com.focusguard.ui.setContentWithToolbar
 import com.focusguard.ui.StatsActivity
-import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -34,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adminComponent: ComponentName
     private lateinit var prefs: SharedPreferences
     private lateinit var database: AppDatabase
+    private val uiHandler = Handler(Looper.getMainLooper())
 
     private lateinit var tvCurrentTime: TextView
     private lateinit var tvStatus: TextView
@@ -145,139 +152,84 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateUI() {
-        val hour = prefs.getInt(KEY_RESET_HOUR, 22)
-        val minute = prefs.getInt(KEY_RESET_MINUTE, 0)
-        val isActive = prefs.getBoolean(KEY_RESTRICTION_ACTIVE, false)
+        val state = FocusState.get(this)
         val todayStats = database.getDailyStats()
 
         tvCurrentTime.text = String.format(Locale.getDefault(),
-            "Reset time: %02d:%02d", hour, minute)
+            "Reset time: %02d:%02d", state.resetHour, state.resetMinute)
 
         tvTodayStats.text = "Today's Focus: ${todayStats.focusTimeMinutes} min | Blocked: ${todayStats.blockedAttempts} attempts"
 
-        val adminActive = isAdminActive()
-        val accessibilityEnabled = isAccessibilityServiceEnabled()
+        btnEnableAdmin.visibility = Button.GONE
+        btnEnableAccessibility.visibility = Button.GONE
+        btnStartBlocking.visibility = Button.VISIBLE
+
+        val focusEnd = state.focusEndsAt()
+        val sessionEnd = state.sessionEndsAt()
+        val overrideEnd = state.overrideEndsAt()
 
         when {
-            !adminActive -> {
+            !isAdminActive() -> {
                 tvStatus.text = "Status: Admin permission needed"
                 btnEnableAdmin.visibility = Button.VISIBLE
-                btnEnableAccessibility.visibility = Button.GONE
                 btnStartBlocking.visibility = Button.GONE
             }
-            !accessibilityEnabled -> {
+            !isAccessibilityServiceEnabled() -> {
                 tvStatus.text = "Status: Accessibility Service needed"
-                btnEnableAdmin.visibility = Button.GONE
                 btnEnableAccessibility.visibility = Button.VISIBLE
                 btnStartBlocking.visibility = Button.GONE
             }
-            isEmergencyOverridden() -> {
-                tvStatus.text = "Status: Emergency override active"
-                btnEnableAdmin.visibility = Button.GONE
-                btnEnableAccessibility.visibility = Button.GONE
-                btnStartBlocking.visibility = Button.VISIBLE
+            overrideEnd != null -> {
+                tvStatus.text = "Status: Emergency override until ${clockTime(overrideEnd)}"
                 btnStartBlocking.text = "Emergency Override Active"
                 btnStartBlocking.isEnabled = false
             }
-            !isActive -> {
-                tvStatus.text = "Status: Ready to start"
-                btnEnableAdmin.visibility = Button.GONE
-                btnEnableAccessibility.visibility = Button.GONE
-                btnStartBlocking.visibility = Button.VISIBLE
-                btnStartBlocking.text = "Start Focus Mode"
-                btnStartBlocking.isEnabled = true
-            }
-            isRestrictedMode() -> {
-                tvStatus.text = "Status: FOCUS MODE ACTIVE"
-                btnEnableAdmin.visibility = Button.GONE
-                btnEnableAccessibility.visibility = Button.GONE
-                btnStartBlocking.visibility = Button.VISIBLE
+            focusEnd != null -> {
+                tvStatus.text = "Status: FOCUS MODE ACTIVE until ${clockTime(focusEnd)}"
                 btnStartBlocking.text = "Stop Focus Mode (Locked)"
                 btnStartBlocking.isEnabled = false
             }
             else -> {
-                tvStatus.text = "Status: Focus mode set, waiting for reset time"
-                btnEnableAdmin.visibility = Button.GONE
-                btnEnableAccessibility.visibility = Button.GONE
-                btnStartBlocking.visibility = Button.VISIBLE
-                btnStartBlocking.text = "Cancel Focus Mode"
+                tvStatus.text = if (sessionEnd != null) {
+                    "Status: Focus session until ${clockTime(sessionEnd)}"
+                } else {
+                    "Status: Ready to start"
+                }
+                btnStartBlocking.text = "Start Focus Mode"
                 btnStartBlocking.isEnabled = true
             }
         }
+
+        // Redraw when the current lock or override runs out.
+        uiHandler.removeCallbacksAndMessages(null)
+        state.nextChangeAt()?.let { at ->
+            uiHandler.postDelayed({ refreshAll() }, (at - System.currentTimeMillis()).coerceAtLeast(0) + 500)
+        }
+    }
+
+    private fun refreshAll() {
+        FocusController.refresh(this)
+        updateUI()
+    }
+
+    private fun clockTime(at: Long): String {
+        val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))
+        return if (DateUtils.isToday(at)) "$time today" else "$time tomorrow"
     }
 
     private fun showTimePicker() {
-        if (isRestrictedMode()) {
+        val state = FocusState.get(this)
+        if (state.focusEndsAt() != null) {
             Toast.makeText(this, "Cannot change settings during focus mode!", Toast.LENGTH_LONG).show()
             return
         }
 
-        val currentHour = prefs.getInt(KEY_RESET_HOUR, 22)
-        val currentMinute = prefs.getInt(KEY_RESET_MINUTE, 0)
-
         TimePickerDialog(this, { _, hour, minute ->
-            prefs.edit().apply {
-                putInt(KEY_RESET_HOUR, hour)
-                putInt(KEY_RESET_MINUTE, minute)
-                apply()
-            }
+            state.setResetTime(hour, minute)
             updateUI()
-            scheduleResetAlarm(hour, minute)
-            scheduleReminderNotifications(hour, minute)
-        }, currentHour, currentMinute, true).show()
-    }
-
-    private fun scheduleResetAlarm(hour: Int, minute: Int) {
-        val alarmManager = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
-        val intent = Intent(this, ResetReceiver::class.java)
-        val pendingIntent = android.app.PendingIntent.getBroadcast(
-            this, 0, intent, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val calendar = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            if (before(Calendar.getInstance())) {
-                add(Calendar.DAY_OF_YEAR, 1)
-            }
-        }
-
-        alarmManager.setExactAndAllowWhileIdle(
-            android.app.AlarmManager.RTC_WAKEUP,
-            calendar.timeInMillis,
-            pendingIntent
-        )
-
-        Toast.makeText(this, "Reset scheduled for ${String.format("%02d:%02d", hour, minute)}", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun scheduleReminderNotifications(hour: Int, minute: Int) {
-        val alarmManager = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
-
-        // 10 minutes before reminder
-        val reminderIntent = Intent(this, com.focusguard.service.ReminderReceiver::class.java).apply {
-            putExtra("reminder_type", "focus_starting")
-            putExtra("minutes_until", 10)
-        }
-        val reminderPendingIntent = android.app.PendingIntent.getBroadcast(
-            this, 1, reminderIntent, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val reminderCalendar = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute - 10)
-            set(Calendar.SECOND, 0)
-            if (before(Calendar.getInstance())) {
-                add(Calendar.DAY_OF_YEAR, 1)
-            }
-        }
-
-        alarmManager.setExactAndAllowWhileIdle(
-            android.app.AlarmManager.RTC_WAKEUP,
-            reminderCalendar.timeInMillis,
-            reminderPendingIntent
-        )
+            Toast.makeText(this, String.format(Locale.getDefault(),
+                "Focus Mode will end at %02d:%02d", hour, minute), Toast.LENGTH_SHORT).show()
+        }, state.resetHour, state.resetMinute, true).show()
     }
 
     private fun toggleBlocking() {
@@ -292,75 +244,25 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val isActive = prefs.getBoolean(KEY_RESTRICTION_ACTIVE, false)
-        if (isActive) {
-            // Cancel focus mode
-            prefs.edit().putBoolean(KEY_RESTRICTION_ACTIVE, false).apply()
-            database.endFocusSession()
-            stopService(Intent(this, AppMonitorService::class.java))
-        } else {
-            // Start focus mode
-            AlertDialog.Builder(this)
-                .setTitle("Start Focus Mode?")
-                .setMessage("Once started, apps will be blocked until tomorrow at ${String.format("%02d:%02d", prefs.getInt(KEY_RESET_HOUR, 22), prefs.getInt(KEY_RESET_MINUTE, 0))}.\n\nAre you ready?")
-                .setPositiveButton("Yes, Start Focus") { _, _ ->
-                    startFocusMode()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-        }
+        val end = clockTime(FocusState.get(this).nextResetAt())
+        AlertDialog.Builder(this)
+            .setTitle("Start Focus Mode?")
+            .setMessage("Your selected apps will be blocked right away, until $end.\n\nAre you ready?")
+            .setPositiveButton("Yes, Start Focus") { _, _ -> startFocusMode() }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun startFocusMode() {
         Log.d(TAG, "Starting focus mode")
-        prefs.edit().apply {
-            putBoolean(KEY_RESTRICTION_ACTIVE, true)
-            putInt(KEY_RESTRICTION_START_DAY, Calendar.getInstance().get(Calendar.DAY_OF_YEAR))
-            apply()
-        }
-        database.startFocusSession()
-        startForegroundService(Intent(this, AppMonitorService::class.java))
-        Log.d(TAG, "Focus mode started, service should be running")
+        val state = FocusState.get(this)
+        state.startFocus()
+        FocusController.refresh(this, state)
         updateUI()
     }
 
     private fun isAdminActive(): Boolean {
         return devicePolicyManager.isAdminActive(adminComponent)
-    }
-
-    private fun isRestrictedMode(): Boolean {
-        if (!prefs.getBoolean(KEY_RESTRICTION_ACTIVE, false)) return false
-
-        val resetHour = prefs.getInt(KEY_RESET_HOUR, 22)
-        val resetMinute = prefs.getInt(KEY_RESET_MINUTE, 0)
-        val startDay = prefs.getInt(KEY_RESTRICTION_START_DAY, -1)
-
-        val now = Calendar.getInstance()
-        val currentTime = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-        val resetTime = resetHour * 60 + resetMinute
-        val currentDay = now.get(Calendar.DAY_OF_YEAR)
-
-        return if (currentDay == startDay) {
-            currentTime >= resetTime
-        } else {
-            true
-        }
-    }
-
-    private fun isEmergencyOverridden(): Boolean {
-        val emergencyActive = prefs.getBoolean(KEY_EMERGENCY_OVERRIDE, false)
-        val emergencyUntil = prefs.getLong(KEY_EMERGENCY_UNTIL, 0)
-        val now = System.currentTimeMillis()
-
-        return if (emergencyActive && now < emergencyUntil) {
-            true
-        } else {
-            // Clear expired emergency override
-            if (emergencyActive) {
-                prefs.edit().remove(KEY_EMERGENCY_OVERRIDE).remove(KEY_EMERGENCY_UNTIL).apply()
-            }
-            false
-        }
     }
 
     private fun requestAdminPermission() {
@@ -381,7 +283,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        updateUI()
+        refreshAll()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        uiHandler.removeCallbacksAndMessages(null)
     }
 
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
@@ -396,7 +303,8 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             R.id.action_emergency -> {
-                if (isRestrictedMode() && !isEmergencyOverridden()) {
+                val state = FocusState.get(this)
+                if (state.focusEndsAt() != null && state.overrideEndsAt() == null) {
                     startActivity(Intent(this, com.focusguard.ui.EmergencyOverrideActivity::class.java))
                 } else {
                     Toast.makeText(this, "Emergency override only available during focus mode", Toast.LENGTH_SHORT).show()
@@ -423,7 +331,7 @@ class MainActivity : AppCompatActivity() {
             Usage Stats: ${hasUsageStatsPermission()}
             Admin Active: ${isAdminActive()}
             Accessibility: ${isAccessibilityServiceEnabled()}
-            Is Restricted: ${isRestrictedMode()}
+            Is Blocking: ${FocusState.get(this).isBlockingNow()}
 
             Blocked Apps (${blockedApps.size}):
             ${blockedApps.joinToString(", ").takeIf { it.isNotEmpty() } ?: "None"}

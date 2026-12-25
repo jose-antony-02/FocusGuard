@@ -1,6 +1,5 @@
 package com.focusguard.ui
 
-import android.content.Intent
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.view.MenuItem
@@ -11,16 +10,15 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import com.focusguard.AppMonitorService
 import com.focusguard.R
-import com.focusguard.data.AppDatabase
+import com.focusguard.focus.FocusController
+import com.focusguard.focus.FocusState
+import com.focusguard.service.FocusGuardAccessibilityService
 import java.util.concurrent.TimeUnit
 
 class SessionActivity : AppCompatActivity() {
 
-    private lateinit var database: AppDatabase
     private var countDownTimer: CountDownTimer? = null
-    private var isSessionActive = false
     private var sessionDurationMinutes = 25 // Default pomodoro
 
     private lateinit var tvTimer: TextView
@@ -37,13 +35,19 @@ class SessionActivity : AppCompatActivity() {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = "Focus Session"
 
-        database = AppDatabase.getInstance(this)
         initViews()
         setupNumberPicker()
+    }
 
-        if (database.isSessionActive()) {
-            showActiveSession()
-        }
+    // The session lives in stored time stamps; the screen only mirrors it.
+    override fun onStart() {
+        super.onStart()
+        render()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        countDownTimer?.cancel()
     }
 
     private fun initViews() {
@@ -81,29 +85,31 @@ class SessionActivity : AppCompatActivity() {
     }
 
     private fun startSession() {
-        database.startFocusSession()
-        startMonitoringService()
-        showActiveSession()
-        startCountdown()
+        if (!FocusGuardAccessibilityService.isEnabled(this)) {
+            Toast.makeText(this, "Turn on the Accessibility Service so apps can be blocked", Toast.LENGTH_LONG).show()
+        }
+        val state = FocusState.get(this)
+        state.startSession(sessionDurationMinutes)
+        FocusController.refresh(this, state)
+        render()
     }
 
-    private fun showActiveSession() {
-        layoutSetup.visibility = View.GONE
-        layoutTimer.visibility = View.VISIBLE
-        isSessionActive = true
-    }
+    private fun render() {
+        countDownTimer?.cancel()
+        val end = FocusState.get(this).sessionEndsAt()
+        layoutSetup.visibility = if (end == null) View.VISIBLE else View.GONE
+        layoutTimer.visibility = if (end == null) View.GONE else View.VISIBLE
+        if (end == null) return
 
-    private fun startCountdown() {
-        val durationMillis = sessionDurationMinutes * 60 * 1000L
-
-        countDownTimer = object : CountDownTimer(durationMillis, 1000) {
+        countDownTimer = object : CountDownTimer(end - System.currentTimeMillis(), 1000) {
             override fun onTick(millisUntilFinished: Long) {
                 updateTimerDisplay(millisUntilFinished)
             }
 
             override fun onFinish() {
-                endSession()
+                FocusController.refresh(this@SessionActivity)
                 Toast.makeText(this@SessionActivity, "Focus session completed!", Toast.LENGTH_LONG).show()
+                render()
             }
         }.start()
     }
@@ -132,13 +138,10 @@ class SessionActivity : AppCompatActivity() {
     }
 
     private fun endSession() {
-        countDownTimer?.cancel()
-        database.endFocusSession()
-        stopService(Intent(this, AppMonitorService::class.java))
-        isSessionActive = false
-
-        layoutSetup.visibility = View.VISIBLE
-        layoutTimer.visibility = View.GONE
+        val state = FocusState.get(this)
+        state.stopSession()
+        FocusController.refresh(this, state)
+        render()
     }
 
     private fun showExtendDialog() {
@@ -148,50 +151,17 @@ class SessionActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Extend Session")
             .setItems(options) { _, which ->
-                extendSession(values[which] * 60 * 1000L)
+                extendSession(values[which])
             }
             .show()
     }
 
-    private fun extendSession(additionalMillis: Long) {
-        countDownTimer?.cancel()
-
-        // Get current remaining time and add extension
-        val currentText = tvTimer.text.toString()
-        val parts = currentText.split(":")
-        val currentMillis = when (parts.size) {
-            3 -> (parts[0].toLong() * 3600 + parts[1].toLong() * 60 + parts[2].toLong()) * 1000
-            else -> (parts[0].toLong() * 60 + parts[1].toLong()) * 1000
-        }
-
-        countDownTimer = object : CountDownTimer(currentMillis + additionalMillis, 1000) {
-            override fun onTick(millisUntilFinished: Long) {
-                updateTimerDisplay(millisUntilFinished)
-            }
-
-            override fun onFinish() {
-                endSession()
-                Toast.makeText(this@SessionActivity, "Focus session completed!", Toast.LENGTH_LONG).show()
-            }
-        }.start()
-
+    private fun extendSession(minutes: Int) {
+        val state = FocusState.get(this)
+        state.extendSession(minutes)
+        FocusController.refresh(this, state)
+        render()
         Toast.makeText(this, "Session extended!", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun startMonitoringService() {
-        startForegroundService(Intent(this, AppMonitorService::class.java))
-    }
-
-    override fun onPause() {
-        super.onPause()
-        // Don't cancel timer on pause
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        if (!isSessionActive) {
-            countDownTimer?.cancel()
-        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

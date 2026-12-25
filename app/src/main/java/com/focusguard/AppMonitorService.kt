@@ -6,200 +6,115 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Process
 import android.util.Log
-import com.focusguard.data.AppDatabase
+import com.focusguard.focus.Blocker
+import com.focusguard.focus.FocusController
+import com.focusguard.focus.FocusState
+import com.focusguard.service.FocusGuardAccessibilityService
 import com.focusguard.service.NotificationHelper
-import java.util.Calendar
 
+/**
+ * Keeps the process in the foreground while something is locked, and blocks from
+ * usage events only when the accessibility service is not running.
+ */
 class AppMonitorService : Service() {
 
-    private val TAG = "AppMonitorService"
-    private lateinit var prefs: SharedPreferences
-    private lateinit var database: AppDatabase
-    private lateinit var notificationHelper: NotificationHelper
     private val handler = Handler(Looper.getMainLooper())
     private var isRunning = false
-    private var lastDetectedPackage = ""
+    private var queriedUpTo = 0L
+    private var frontPackage = ""
+    private var frontSince = 0L
+    private var handledSince = 0L
 
-    companion object {
-        const val CHECK_INTERVAL = 500L // Check every 500ms
-    }
-
-    override fun onCreate() {
-        super.onCreate()
-        Log.d(TAG, "Service onCreate")
-        prefs = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
-        database = AppDatabase.getInstance(this)
-        notificationHelper = NotificationHelper(this)
+    private val tick = object : Runnable {
+        override fun run() {
+            val state = FocusState.get(this@AppMonitorService)
+            if (!state.isLocked()) {
+                FocusController.refresh(this@AppMonitorService, state)
+                stopSelf()
+                return
+            }
+            try {
+                if (!FocusGuardAccessibilityService.isConnected) checkCurrentApp(state)
+            } catch (e: SecurityException) {
+                Log.e(TAG, "Cannot read usage events", e)
+            }
+            handler.postDelayed(this, CHECK_INTERVAL)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        Log.d(TAG, "Service onStartCommand, isRunning=$isRunning")
-
+        // Android kills the app if a started foreground service does not do this,
+        // so it comes before any reason to stop.
+        startForeground(
+            NotificationHelper.NOTIFICATION_ID_SERVICE,
+            NotificationHelper(this).createServiceNotification()
+        )
+        if (!hasUsageAccess(this)) {
+            Log.w(TAG, "No usage access; relying on the accessibility service")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (!isRunning) {
-            // Check if we have usage stats permission
-            if (!hasUsageStatsPermission()) {
-                Log.e(TAG, "Usage stats permission not granted! Service cannot run.")
-                stopSelf()
-                return START_NOT_STICKY
-            }
-
             isRunning = true
-            startForeground(NotificationHelper.NOTIFICATION_ID_SERVICE, notificationHelper.createServiceNotification())
-            startMonitoring()
-            Log.d(TAG, "Service started successfully")
+            handler.post(tick)
         }
         return START_STICKY
-    }
-
-    private fun hasUsageStatsPermission(): Boolean {
-        val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        val mode = appOps.checkOpNoThrow(
-            AppOpsManager.OPSTR_GET_USAGE_STATS,
-            Process.myUid(),
-            packageName
-        )
-        return mode == AppOpsManager.MODE_ALLOWED
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
         super.onDestroy()
-        Log.d(TAG, "Service onDestroy")
         isRunning = false
         handler.removeCallbacksAndMessages(null)
     }
 
-    private fun startMonitoring() {
-        Log.d(TAG, "Starting monitoring loop")
-        handler.post(object : Runnable {
-            override fun run() {
-                if (isRunning) {
-                    try {
-                        checkCurrentApp()
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Error in monitoring loop", e)
-                    }
-                    handler.postDelayed(this, CHECK_INTERVAL)
-                }
-            }
-        })
-    }
-
-    private fun checkCurrentApp() {
-        // Only check if in restricted mode and not emergency overridden
-        if (!isRestrictedMode() || isEmergencyOverridden()) {
-            return
-        }
-
-        try {
-            val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-            val time = System.currentTimeMillis()
-
-            // Query recent events
-            val usageEvents = usageStatsManager.queryEvents(time - 15000, time) // 15 second window
-            var currentPackage = ""
-            var lastEventTime = 0L
-
-            while (usageEvents.hasNextEvent()) {
-                val event = UsageEvents.Event()
-                usageEvents.getNextEvent(event)
-
-                // Get the most recent foreground event
-                if ((event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
-                        event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) &&
-                    event.timeStamp > lastEventTime) {
-                    currentPackage = event.packageName
-                    lastEventTime = event.timeStamp
-                }
-            }
-
-            // Check if we need to block this app
-            if (currentPackage.isNotEmpty() &&
-                currentPackage != lastDetectedPackage &&
-                currentPackage != packageName && // Don't block ourselves
-                database.isAppBlocked(currentPackage)) {
-
-                Log.d(TAG, "Blocking app: $currentPackage")
-                lastDetectedPackage = currentPackage
-                blockApp(currentPackage)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error checking current app", e)
-        }
-    }
-
-    private fun isRestrictedMode(): Boolean {
-        if (!prefs.getBoolean(MainActivity.KEY_RESTRICTION_ACTIVE, false)) return false
-
-        val resetHour = prefs.getInt(MainActivity.KEY_RESET_HOUR, 22)
-        val resetMinute = prefs.getInt(MainActivity.KEY_RESET_MINUTE, 0)
-        val startDay = prefs.getInt(MainActivity.KEY_RESTRICTION_START_DAY, -1)
-
-        val now = Calendar.getInstance()
-        val currentTime = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-        val resetTime = resetHour * 60 + resetMinute
-        val currentDay = now.get(Calendar.DAY_OF_YEAR)
-
-        val isRestricted = if (currentDay == startDay) {
-            currentTime >= resetTime
-        } else {
-            true
-        }
-
-        return isRestricted
-    }
-
-    private fun isEmergencyOverridden(): Boolean {
-        val emergencyActive = prefs.getBoolean(MainActivity.KEY_EMERGENCY_OVERRIDE, false)
-        val emergencyUntil = prefs.getLong(MainActivity.KEY_EMERGENCY_UNTIL, 0)
+    private fun checkCurrentApp(state: FocusState) {
         val now = System.currentTimeMillis()
+        val from = if (queriedUpTo == 0L) now - FIRST_LOOK_BACK else queriedUpTo - OVERLAP
+        val events = (getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager).queryEvents(from, now)
+        queriedUpTo = now
 
-        return if (emergencyActive && now < emergencyUntil) {
-            true
-        } else {
-            // Clear expired emergency override
-            if (emergencyActive) {
-                prefs.edit()
-                    .remove(MainActivity.KEY_EMERGENCY_OVERRIDE)
-                    .remove(MainActivity.KEY_EMERGENCY_UNTIL)
-                    .apply()
+        val event = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED && event.timeStamp > frontSince) {
+                frontPackage = event.packageName
+                frontSince = event.timeStamp
             }
-            false
+        }
+
+        // Each resume is handled once. One seen while blocking is paused stays
+        // unhandled, so it is blocked as soon as blocking resumes.
+        if (frontSince > handledSince && Blocker.mustBlock(this, state, frontPackage)) {
+            handledSince = frontSince
+            Blocker.userIsElsewhere()
+            Blocker.block(this, frontPackage) {
+                startActivity(
+                    Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_HOME)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
         }
     }
 
-    private fun blockApp(packageName: String) {
-        // Get app name
-        val appName = try {
-            packageManager.getApplicationLabel(
-                packageManager.getApplicationInfo(packageName, 0)
-            ).toString()
-        } catch (e: Exception) {
-            packageName
-        }
+    companion object {
+        private const val TAG = "AppMonitorService"
+        const val CHECK_INTERVAL = 500L
+        private const val FIRST_LOOK_BACK = 60 * 60_000L
+        private const val OVERLAP = 2_000L
 
-        // Record the attempt
-        database.recordBlockedAttempt(packageName, appName)
-
-        // Launch the block activity
-        val intent = Intent(this, BlockActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("blocked_package", packageName)
+        fun hasUsageAccess(context: Context): Boolean {
+            val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            return appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName
+            ) == AppOpsManager.MODE_ALLOWED
         }
-        startActivity(intent)
-
-        // Bring home to interrupt the blocked app
-        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        startActivity(homeIntent)
     }
 }

@@ -7,15 +7,20 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
-import com.focusguard.AppMonitorService
-import com.focusguard.MainActivity
 import com.focusguard.R
-import com.focusguard.data.AppDatabase
+import com.focusguard.focus.FocusController
+import com.focusguard.focus.FocusState
 
 class FocusWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_TOGGLE_FOCUS = "com.focusguard.TOGGLE_FOCUS"
+
+        fun refresh(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, FocusWidget::class.java))
+            if (ids.isNotEmpty()) FocusWidget().onUpdate(context, manager, ids)
+        }
     }
 
     override fun onUpdate(
@@ -32,25 +37,9 @@ class FocusWidget : AppWidgetProvider() {
         super.onReceive(context, intent)
 
         if (intent.action == ACTION_TOGGLE_FOCUS) {
-            val database = AppDatabase.getInstance(context)
-            val prefs = context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
-            val isActive = prefs.getBoolean(MainActivity.KEY_RESTRICTION_ACTIVE, false)
-
-            if (isActive) {
-                // Stop focus mode
-                prefs.edit().putBoolean(MainActivity.KEY_RESTRICTION_ACTIVE, false).apply()
-                context.stopService(Intent(context, AppMonitorService::class.java))
-            } else {
-                // Start focus mode
-                prefs.edit().putBoolean(MainActivity.KEY_RESTRICTION_ACTIVE, true).apply()
-                context.startForegroundService(Intent(context, AppMonitorService::class.java))
-            }
-
-            // Update widget
-            val appWidgetManager = AppWidgetManager.getInstance(context)
-            val componentName = ComponentName(context, FocusWidget::class.java)
-            val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
-            onUpdate(context, appWidgetManager, appWidgetIds)
+            val state = FocusState.get(context)
+            if (state.focusEndsAt() != null) state.stopFocus() else state.startFocus()
+            FocusController.refresh(context, state)
         }
     }
 
@@ -59,8 +48,7 @@ class FocusWidget : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetId: Int
     ) {
-        val prefs = context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
-        val isActive = prefs.getBoolean(MainActivity.KEY_RESTRICTION_ACTIVE, false)
+        val isActive = FocusState.get(context).focusEndsAt() != null
 
         val views = RemoteViews(context.packageName, R.layout.widget_focus)
 

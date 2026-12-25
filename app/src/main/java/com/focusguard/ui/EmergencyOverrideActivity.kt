@@ -1,6 +1,5 @@
 package com.focusguard.ui
 
-import android.content.Intent
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.view.View
@@ -9,11 +8,10 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import com.focusguard.AppMonitorService
-import com.focusguard.MainActivity
 import com.focusguard.R
 import com.focusguard.data.AppDatabase
-import java.util.Calendar
+import com.focusguard.focus.FocusController
+import com.focusguard.focus.FocusState
 
 class EmergencyOverrideActivity : AppCompatActivity() {
 
@@ -80,24 +78,16 @@ class EmergencyOverrideActivity : AppCompatActivity() {
     }
 
     private fun performEmergencyOverride() {
-        // Disable restrictions temporarily (30 minutes)
-        val prefs = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
-        val calendar = Calendar.getInstance()
-        calendar.add(Calendar.MINUTE, 30)
-
-        prefs.edit().apply {
-            putBoolean(MainActivity.KEY_EMERGENCY_OVERRIDE, true)
-            putLong(MainActivity.KEY_EMERGENCY_UNTIL, calendar.timeInMillis)
-            apply()
-        }
+        // Pause blocking; it resumes by itself, so the monitor service stays up.
+        val state = FocusState.get(this)
+        state.startOverride()
+        FocusController.refresh(this, state)
 
         // Record this as an override
         database.getDailyStats().apply {
             emergencyOverrides++
             database.saveDailyStats(this)
         }
-
-        stopService(Intent(this, AppMonitorService::class.java))
 
         Toast.makeText(this, "Emergency override activated for 30 minutes", Toast.LENGTH_LONG).show()
         finish()
