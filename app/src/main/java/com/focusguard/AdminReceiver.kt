@@ -16,16 +16,4 @@ class AdminReceiver : DeviceAdminReceiver() {
         super.onDisabled(context, intent)
         Toast.makeText(context, "FocusGuard: Device admin disabled", Toast.LENGTH_SHORT).show()
     }
-
-    override fun onPasswordChanged(context: Context, intent: Intent, userHandle: android.os.UserHandle) {
-        super.onPasswordChanged(context, intent, userHandle)
-    }
-
-    override fun onPasswordFailed(context: Context, intent: Intent, userHandle: android.os.UserHandle) {
-        super.onPasswordFailed(context, intent, userHandle)
-    }
-
-    override fun onPasswordSucceeded(context: Context, intent: Intent, userHandle: android.os.UserHandle) {
-        super.onPasswordSucceeded(context, intent, userHandle)
-    }
 }

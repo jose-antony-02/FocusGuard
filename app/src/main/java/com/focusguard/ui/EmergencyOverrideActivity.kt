@@ -8,6 +8,7 @@ import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.focusguard.R
 import com.focusguard.data.AppDatabase
@@ -42,6 +43,11 @@ class EmergencyOverrideActivity : AppCompatActivity() {
 
         btnConfirmOverride.isEnabled = false
         btnConfirmOverride.alpha = 0.5f
+
+        // Back does nothing: wait, or choose Cancel.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = Unit
+        })
 
         btnCancel.setOnClickListener {
             finish()
@@ -113,9 +119,5 @@ class EmergencyOverrideActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         waitTimer?.cancel()
-    }
-
-    override fun onBackPressed() {
-        // Do nothing - force them to wait or click cancel
     }
 }

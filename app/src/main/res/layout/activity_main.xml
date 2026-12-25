@@ -246,7 +246,7 @@
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:src="@android:drawable/ic_lock_idle_alarm"
-                        android:tint="@color/primary"
+                        app:tint="@color/primary"
                         android:layout_marginBottom="8dp"/>
 
                     <TextView
@@ -293,7 +293,7 @@
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:src="@android:drawable/ic_menu_sort_by_size"
-                        android:tint="@color/secondary"
+                        app:tint="@color/secondary"
                         android:layout_marginBottom="8dp"/>
 
                     <TextView
@@ -339,7 +339,7 @@
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:src="@android:drawable/ic_menu_info_details"
-                        android:tint="@color/success"
+                        app:tint="@color/success"
                         android:layout_marginBottom="8dp"/>
 
                     <TextView

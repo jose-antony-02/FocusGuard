@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Button
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 
 class BlockActivity : AppCompatActivity() {
@@ -32,6 +33,10 @@ class BlockActivity : AppCompatActivity() {
 
         tvBlockedMessage.text = "Stay focused!\n\n$appName is blocked during focus time."
 
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = goToHomeScreen()
+        })
+
         btnGoBack.setOnClickListener {
             goToHomeScreen()
         }
@@ -51,10 +56,6 @@ class BlockActivity : AppCompatActivity() {
         }
         startActivity(intent)
         finish()
-    }
-
-    override fun onBackPressed() {
-        goToHomeScreen()
     }
 
     override fun onPause() {
