@@ -1,0 +1,28 @@
+# Build output
+.gradle/
+build/
+.kotlin/
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Machine-specific
+local.properties
+.idea/
+.vscode/
+.claude/
+*.iml
+.DS_Store
+
+# Crash dumps
+hs_err_pid*.log
+replay_pid*.log
+*.hprof
+
+# Signing and secrets
+*.jks
+*.keystore
+keystore.properties
+google-services.json
