@@ -22,7 +22,7 @@ import com.google.android.material.appbar.MaterialToolbar
  */
 fun AppCompatActivity.setContentWithToolbar(@LayoutRes layout: Int) {
     val toolbarContext = ContextThemeWrapper(
-        this, com.google.android.material.R.style.ThemeOverlay_Material3_Dark_ActionBar
+        this, com.google.android.material.R.style.ThemeOverlay_Material3_Dark
     )
     val toolbar = MaterialToolbar(toolbarContext).apply {
         setBackgroundColor(getColor(R.color.primary_dark))
