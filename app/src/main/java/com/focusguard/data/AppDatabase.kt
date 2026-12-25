@@ -5,9 +5,10 @@ import android.content.SharedPreferences
 import com.focusguard.data.models.DailyStats
 import com.focusguard.data.models.BlockedAttempt
 import com.focusguard.focus.FocusLog
+import com.focusguard.focus.FocusState
 import java.util.*
 
-class AppDatabase private constructor(context: Context) : FocusLog {
+class AppDatabase private constructor(private val context: Context) : FocusLog {
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -61,21 +62,20 @@ class AppDatabase private constructor(context: Context) : FocusLog {
         return prefs.getStringSet(KEY_BLOCKED_APPS, emptySet()) ?: emptySet()
     }
 
+    /**
+     * The one place the block list is written. While anything is locked (also
+     * during an emergency override) apps can be added but not removed.
+     */
     fun setBlockedApps(apps: Set<String>) {
-        prefs.edit().putStringSet(KEY_BLOCKED_APPS, apps).apply()
+        val kept = if (canRemoveApps()) apps else apps + getBlockedApps()
+        prefs.edit().putStringSet(KEY_BLOCKED_APPS, kept).apply()
     }
 
-    fun addBlockedApp(packageName: String) {
-        val current = getBlockedApps().toMutableSet()
-        current.add(packageName)
-        setBlockedApps(current)
-    }
+    fun canRemoveApps(): Boolean = !FocusState.get(context).isAnyLockActive()
 
-    fun removeBlockedApp(packageName: String) {
-        val current = getBlockedApps().toMutableSet()
-        current.remove(packageName)
-        setBlockedApps(current)
-    }
+    fun addBlockedApp(packageName: String) = setBlockedApps(getBlockedApps() + packageName)
+
+    fun removeBlockedApp(packageName: String) = setBlockedApps(getBlockedApps() - packageName)
 
     fun getAllowedApps(): Set<String> {
         return prefs.getStringSet(KEY_ALLOWED_APPS, defaultAllowedApps) ?: defaultAllowedApps
@@ -100,12 +100,16 @@ class AppDatabase private constructor(context: Context) : FocusLog {
     fun recordBlockedAttempt(packageName: String, appName: String) {
         val today = getTodayKey()
         val attempts = getBlockedAttemptsForDate(today).toMutableList()
+        // Read the count first: it falls back to the size of this very list.
+        val stats = getDailyStats(today)
         attempts.add(BlockedAttempt(
             timestamp = System.currentTimeMillis(),
             packageName = packageName,
             appName = appName
         ))
         saveBlockedAttemptsForDate(today, attempts)
+        stats.blockedAttempts++
+        saveDailyStats(stats)
 
         // Update total
         val total = prefs.getInt(KEY_TOTAL_BLOCKED_ATTEMPTS, 0) + 1
@@ -123,23 +127,39 @@ class AppDatabase private constructor(context: Context) : FocusLog {
 
     fun getDailyStats(dateKey: String = getTodayKey()): DailyStats {
         val json = prefs.getString(KEY_STATS_PREFIX + dateKey, null)
-        return if (json != null) {
-            DailyStats.fromJson(json)
-        } else {
-            DailyStats(dateKey = dateKey)
-        }
+        val stats = if (json != null) DailyStats.fromJson(json) else DailyStats(dateKey = dateKey)
+        // Version 1.1 listed each attempt but never counted it here.
+        stats.blockedAttempts = maxOf(stats.blockedAttempts, getBlockedAttemptsForDate(dateKey).size)
+        return stats
     }
 
     fun saveDailyStats(stats: DailyStats) {
         prefs.edit().putString(KEY_STATS_PREFIX + stats.dateKey, stats.toJson()).apply()
     }
 
-    fun updateTodayFocusTime(minutes: Int) {
-        val stats = getDailyStats()
-        stats.focusTimeMinutes += minutes
-        saveDailyStats(stats)
-
-        val total = prefs.getLong(KEY_TOTAL_FOCUS_TIME, 0) + minutes
+    /** Adds the time between [from] and [to], split at each midnight. */
+    private fun addFocusTime(from: Long, to: Long) {
+        var segmentStart = from
+        var counted = 0L
+        while (segmentStart < to) {
+            val day = Calendar.getInstance().apply { timeInMillis = segmentStart }
+            val midnight = (day.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_MONTH, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            val segmentEnd = minOf(midnight, to)
+            // Count whole minutes from the start so none are lost at midnight.
+            val minutes = (segmentEnd - from) / 60000 - counted
+            counted += minutes
+            val stats = getDailyStats(getDateKey(day))
+            stats.focusTimeMinutes += minutes.toInt()
+            saveDailyStats(stats)
+            segmentStart = segmentEnd
+        }
+        val total = prefs.getLong(KEY_TOTAL_FOCUS_TIME, 0) + counted
         prefs.edit().putLong(KEY_TOTAL_FOCUS_TIME, total).apply()
     }
 
@@ -173,32 +193,12 @@ class AppDatabase private constructor(context: Context) : FocusLog {
     override fun end(at: Long) {
         val startTime = prefs.getLong(KEY_CURRENT_SESSION_START, 0)
         if (startTime <= 0) return
-        updateTodayFocusTime(((at - startTime).coerceAtLeast(0) / 60000).toInt())
+        addFocusTime(startTime, at)
         prefs.edit().remove(KEY_CURRENT_SESSION_START).apply()
     }
 
     override fun discard() {
         prefs.edit().remove(KEY_CURRENT_SESSION_START).apply()
-    }
-
-    fun clearOldData(daysToKeep: Int = 30) {
-        val calendar = Calendar.getInstance()
-        calendar.add(Calendar.DAY_OF_YEAR, -daysToKeep)
-
-        val editor = prefs.edit()
-        prefs.all.keys.forEach { key ->
-            if (key.startsWith(KEY_STATS_PREFIX) || key.startsWith(KEY_ATTEMPTS_PREFIX)) {
-                // Extract date from key and check if it's old
-                val dateStr = key.substringAfter(KEY_STATS_PREFIX).substringAfter(KEY_ATTEMPTS_PREFIX)
-                try {
-                    // Simple check - if it's older than our cutoff, remove it
-                    editor.remove(key)
-                } catch (e: Exception) {
-                    // Keep if can't parse
-                }
-            }
-        }
-        editor.apply()
     }
 
     private fun getTodayKey(): String {

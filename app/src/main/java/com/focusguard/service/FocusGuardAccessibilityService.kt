@@ -14,6 +14,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.focusguard.NightLockActivity
 import com.focusguard.focus.Blocker
@@ -23,6 +24,8 @@ import com.focusguard.focus.NightAction
 import com.focusguard.focus.NightGuard
 import com.focusguard.focus.NightRules
 import com.focusguard.focus.NightScreens
+import com.focusguard.focus.ScreenInfo
+import com.focusguard.focus.TamperRules
 
 class FocusGuardAccessibilityService : AccessibilityService() {
 
@@ -63,7 +66,7 @@ class FocusGuardAccessibilityService : AccessibilityService() {
 
     private fun isAnythingBlocking(): Boolean {
         val state = FocusState.get(this)
-        return state.isBlockingNow() || state.isNightBlockingNow()
+        return state.isBlockingNow() || state.isNightBlockingNow() || state.isProtectingNow()
     }
 
     override fun onServiceConnected() {
@@ -92,6 +95,10 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val packageName = event.packageName?.toString() ?: return
         if (Blocker.isTransient(this, packageName)) return
+        // Remember the activity, not the dialogs and views inside it.
+        event.className?.toString()
+            ?.takeIf { !it.startsWith("android.") }
+            ?.let { activityClass = packageName to it }
 
         val active = activePackage()
         if (active != null && active != packageName) {
@@ -107,10 +114,37 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         if (Blocker.isTransient(this, packageName)) return
         val state = FocusState.get(this)
         if (checkNight(state, packageName)) return
+        if (checkTamper(state, packageName)) return
         if (Blocker.mustBlock(this, state, packageName)) {
             Blocker.block(this, packageName) { performGlobalAction(GLOBAL_ACTION_HOME) }
         } else {
             Blocker.userIsElsewhere()
+        }
+    }
+
+    private var activityClass = "" to ""
+    private var lastGuardedAt = -GUARD_COOLDOWN_MILLIS
+
+    /** Sends the user Home from a page that would switch FocusGuard off. */
+    private fun checkTamper(state: FocusState, packageName: String): Boolean {
+        if (!TamperRules.isCandidate(packageName) || !state.isProtectingNow()) return false
+        val screen = readScreen(packageName) ?: return false
+        if (!TamperRules.disablesUs(screen, ScreenReader.identity(this))) return false
+
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastGuardedAt >= GUARD_COOLDOWN_MILLIS) {
+            lastGuardedAt = now
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            Toast.makeText(this, "FocusGuard is protected until the lock ends", Toast.LENGTH_LONG).show()
+        }
+        return true
+    }
+
+    /** Replaceable in tests, which cannot build a window's contents. */
+    internal var readScreen: (String) -> ScreenInfo? = { packageName ->
+        rootInActiveWindow?.takeIf { it.packageName?.toString() == packageName }?.let { root ->
+            val className = activityClass.second.takeIf { activityClass.first == packageName }.orEmpty()
+            ScreenInfo(packageName, className, ScreenReader.texts(root))
         }
     }
 
@@ -200,6 +234,7 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         private const val TICK_MILLIS = 1000L
         private const val RECHECK_MILLIS = 300L
         private const val SCREEN_CHECK_MILLIS = 1500L
+        private const val GUARD_COOLDOWN_MILLIS = 1000L
         private const val TAG = "FocusGuardAccessibility"
 
         private var instance: FocusGuardAccessibilityService? = null

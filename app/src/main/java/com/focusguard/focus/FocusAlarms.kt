@@ -15,17 +15,27 @@ import com.focusguard.service.ReminderReceiver
 object FocusAlarms {
     private const val REQUEST_CHANGE = 0
     private const val REQUEST_ENDING_SOON = 1
-    private const val ENDING_SOON_MILLIS = 10 * 60_000L
+    private const val REQUEST_NIGHT_SOON = 2
+    const val SOON_MILLIS = 10 * 60_000L
 
-    fun sync(context: Context, state: FocusState, now: Long = System.currentTimeMillis()) {
+    fun sync(context: Context, state: FocusState) {
+        val now = state.now()
         val change = Intent(context, ResetReceiver::class.java)
-        set(context, REQUEST_CHANGE, change, state.nextChangeAt())
+        set(context, REQUEST_CHANGE, change, onWallClock(state.nextChangeAt(), now))
 
-        val reminder = Intent(context, ReminderReceiver::class.java)
-            .putExtra("reminder_type", "focus_ending")
-        val remindAt = state.focusEndsAt()?.minus(ENDING_SOON_MILLIS)?.takeIf { it > now }
-        set(context, REQUEST_ENDING_SOON, reminder, remindAt)
+        val ending = state.focusEndsAt()?.minus(SOON_MILLIS)?.takeIf { it > now }
+        set(context, REQUEST_ENDING_SOON, reminder(context, ReminderReceiver.FOCUS_ENDING), onWallClock(ending, now))
+
+        val starting = state.nextNightStart()?.minus(SOON_MILLIS)?.takeIf { it > now }
+        set(context, REQUEST_NIGHT_SOON, reminder(context, ReminderReceiver.NIGHT_STARTING), onWallClock(starting, now))
     }
+
+    private fun reminder(context: Context, type: String) =
+        Intent(context, ReminderReceiver::class.java).putExtra(ReminderReceiver.TYPE, type)
+
+    /** Alarms run on the phone's clock, which may differ from [FocusState.now]. */
+    private fun onWallClock(at: Long?, now: Long): Long? =
+        at?.let { System.currentTimeMillis() + (it - now) }
 
     private fun set(context: Context, request: Int, intent: Intent, at: Long?) {
         val alarms = context.getSystemService(AlarmManager::class.java)

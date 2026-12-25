@@ -40,6 +40,7 @@ class BlockingTest {
         AppDatabase::class.java.getDeclaredField("instance").apply { isAccessible = true; set(null, null) }
         database = AppDatabase.getInstance(context)
         database.addBlockedApp(BAD)
+        com.focusguard.focus.FocusState.get(context).setProtection(false)
         service = Robolectric.buildService(FocusGuardAccessibilityService::class.java).create().get()
         // Version 1.1 kept these in fields; lets the same tests run against it.
         for ((name, value) in listOf("prefs" to prefs, "database" to database)) {

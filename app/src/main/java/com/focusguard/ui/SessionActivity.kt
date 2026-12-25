@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit
 class SessionActivity : AppCompatActivity() {
 
     private var countDownTimer: CountDownTimer? = null
+    private val lockSetup = LockSetup(this)
     private var sessionDurationMinutes = 25 // Default pomodoro
 
     private lateinit var tvTimer: TextView
@@ -59,7 +60,7 @@ class SessionActivity : AppCompatActivity() {
         layoutTimer = findViewById(R.id.layoutTimer)
         layoutSetup = findViewById(R.id.layoutSetup)
 
-        btnStartSession.setOnClickListener { startSession() }
+        btnStartSession.setOnClickListener { lockSetup.beforeLock { startSession() } }
         btnStopSession.setOnClickListener { showStopConfirmation() }
         btnExtendSession.setOnClickListener { showExtendDialog() }
 
@@ -81,7 +82,7 @@ class SessionActivity : AppCompatActivity() {
 
     private fun quickStart(minutes: Int) {
         sessionDurationMinutes = minutes
-        startSession()
+        lockSetup.beforeLock { startSession() }
     }
 
     private fun startSession() {
@@ -96,12 +97,13 @@ class SessionActivity : AppCompatActivity() {
 
     private fun render() {
         countDownTimer?.cancel()
-        val end = FocusState.get(this).sessionEndsAt()
+        val state = FocusState.get(this)
+        val end = state.sessionEndsAt()
         layoutSetup.visibility = if (end == null) View.VISIBLE else View.GONE
         layoutTimer.visibility = if (end == null) View.GONE else View.VISIBLE
         if (end == null) return
 
-        countDownTimer = object : CountDownTimer(end - System.currentTimeMillis(), 1000) {
+        countDownTimer = object : CountDownTimer(end - state.now(), 1000) {
             override fun onTick(millisUntilFinished: Long) {
                 updateTimerDisplay(millisUntilFinished)
             }

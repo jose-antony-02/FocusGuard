@@ -80,16 +80,16 @@ class NotificationHelper(private val context: Context) {
             .build()
     }
 
-    fun showFocusStartingReminder(minutesUntil: Int) {
+    fun showNightStartingSoonNotification() {
         val intent = Intent(context, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
             context, 0, intent, PendingIntent.FLAG_IMMUTABLE
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_REMINDERS)
-            .setContentTitle("Focus Mode Starting Soon")
-            .setContentText("Focus mode will start in $minutesUntil minutes. Prepare to disconnect!")
-            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setContentTitle("Night Lock starts soon")
+            .setContentText("Night Lock starts in 10 minutes. Finish up.")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

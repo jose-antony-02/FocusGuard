@@ -157,12 +157,15 @@ class AppSelectionActivity : AppCompatActivity() {
     private fun updateAppStatus(app: InstalledApp, isBlocked: Boolean) {
         if (isBlocked) {
             database.addBlockedApp(app.packageName)
-            Log.d(TAG, "Blocked app: ${app.packageName}")
         } else {
             database.removeBlockedApp(app.packageName)
-            Log.d(TAG, "Unblocked app: ${app.packageName}")
         }
-        app.isBlocked = isBlocked
+        // The data layer has the last word: during a lock nothing is removed.
+        app.isBlocked = app.packageName in database.getBlockedApps()
+        if (app.isBlocked != isBlocked) {
+            Toast.makeText(this, LOCKED_MESSAGE, Toast.LENGTH_LONG).show()
+            recyclerView.post { adapter.notifyDataSetChanged() }
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
@@ -236,32 +239,24 @@ class AppSelectionActivity : AppCompatActivity() {
     }
 
     private fun selectAllApps() {
-        Thread {
-            allApps.forEach { app ->
-                if (!app.isBlocked) {
-                    database.addBlockedApp(app.packageName)
-                    app.isBlocked = true
-                }
-            }
-            handler.post {
-                adapter.notifyDataSetChanged()
-                Toast.makeText(this, "All apps blocked", Toast.LENGTH_SHORT).show()
-            }
-        }.start()
+        database.setBlockedApps(database.getBlockedApps() + allApps.map { it.packageName })
+        showBlockList("All apps blocked")
     }
 
     private fun selectNoApps() {
-        Thread {
-            allApps.forEach { app ->
-                if (app.isBlocked) {
-                    database.removeBlockedApp(app.packageName)
-                    app.isBlocked = false
-                }
-            }
-            handler.post {
-                adapter.notifyDataSetChanged()
-                Toast.makeText(this, "All apps unblocked", Toast.LENGTH_SHORT).show()
-            }
-        }.start()
+        val allowed = database.canRemoveApps()
+        database.setBlockedApps(database.getBlockedApps() - allApps.map { it.packageName }.toSet())
+        showBlockList(if (allowed) "All apps unblocked" else LOCKED_MESSAGE)
+    }
+
+    private fun showBlockList(message: String) {
+        val blocked = database.getBlockedApps()
+        allApps.forEach { it.isBlocked = it.packageName in blocked }
+        adapter.notifyDataSetChanged()
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private companion object {
+        const val LOCKED_MESSAGE = "Apps can't be removed from the block list during a lock"
     }
 }

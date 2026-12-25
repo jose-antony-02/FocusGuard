@@ -1,17 +1,14 @@
 package com.focusguard
 
-import android.app.TimePickerDialog
-import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
+import android.app.admin.DevicePolicyManager
 import android.content.Intent
 import android.content.SharedPreferences
-import android.os.Build
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
-import android.text.format.DateUtils
 import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
@@ -26,11 +23,13 @@ import com.focusguard.focus.FocusController
 import com.focusguard.focus.FocusState
 import com.focusguard.service.FocusGuardAccessibilityService
 import com.focusguard.ui.AppSelectionActivity
+import com.focusguard.ui.LockSetup
+import com.focusguard.ui.Permissions
+import com.focusguard.ui.ScheduleControls
 import com.focusguard.ui.SessionActivity
+import com.focusguard.ui.SettingsActivity
 import com.focusguard.ui.setContentWithToolbar
 import com.focusguard.ui.StatsActivity
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -54,26 +53,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardManageApps: CardView
     private lateinit var cardViewStats: CardView
 
+    private val lockSetup = LockSetup(this)
+    private val controls = ScheduleControls(this, lockSetup) { refreshAll() }
+
     companion object {
-        private const val NIGHT_LOCK_TERMS =
-            "Still available: calls and the phone app, emergency calls, incoming calls, " +
-                "your keyboard, alarm apps while an alarm rings, and Emergency access " +
-                "(60 second wait, then 30 minutes unlocked).\n\n" +
-                "Not available: everything else, including Settings. You cannot change " +
-                "or turn off Night Lock while it is running.\n\n" +
-                "A normal app cannot stop you restarting in safe mode or removing its " +
-                "permissions. Some phones also stop background apps: exclude FocusGuard " +
-                "from battery optimisation."
         const val PREFS_NAME = "FocusGuardPrefs"
         const val KEY_RESET_HOUR = "reset_hour"
         const val KEY_RESET_MINUTE = "reset_minute"
+        // Written by version 1.1; read once to carry its state over.
         const val KEY_RESTRICTION_ACTIVE = "restriction_active"
         const val KEY_RESTRICTION_START_DAY = "restriction_start_day"
         const val KEY_EMERGENCY_OVERRIDE = "emergency_override"
         const val KEY_EMERGENCY_UNTIL = "emergency_until"
-        const val REQUEST_ADMIN = 1
-        const val REQUEST_USAGE_STATS = 2
-        const val REQUEST_ACCESSIBILITY = 3
+        private const val KEY_USAGE_OFFERED = "usage_access_offered"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,47 +80,28 @@ class MainActivity : AppCompatActivity() {
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         database = AppDatabase.getInstance(this)
 
-        Log.d(TAG, "Usage stats permission: ${hasUsageStatsPermission()}")
-        Log.d(TAG, "Admin active: ${isAdminActive()}")
-
-        checkUsageStatsPermission()
         initViews()
         updateUI()
+        offerUsageAccessOnce()
     }
 
-    private fun checkUsageStatsPermission() {
-        if (!hasUsageStatsPermission()) {
-            startActivityForResult(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), REQUEST_USAGE_STATS)
-        }
-    }
-
-    private fun hasUsageStatsPermission(): Boolean {
-        val appOps = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
-        val mode = appOps.checkOpNoThrow(
-            android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
-            android.os.Process.myUid(),
-            packageName
-        )
-        return mode == android.app.AppOpsManager.MODE_ALLOWED
+    /** Usage access is only a backup, so ask once, explain, and accept "no". */
+    private fun offerUsageAccessOnce() {
+        if (AppMonitorService.hasUsageAccess(this) || prefs.getBoolean(KEY_USAGE_OFFERED, false)) return
+        prefs.edit().putBoolean(KEY_USAGE_OFFERED, true).apply()
+        AlertDialog.Builder(this)
+            .setTitle("Usage access (optional)")
+            .setMessage(
+                "It lets FocusGuard keep blocking if its accessibility service stops. " +
+                    "You can skip this and allow it later in Settings."
+            )
+            .setPositiveButton("Open Settings") { _, _ -> Permissions.openUsageAccess(this) }
+            .setNegativeButton("Skip", null)
+            .show()
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {
         return FocusGuardAccessibilityService.isEnabled(this)
-    }
-
-    private fun openAccessibilitySettings() {
-        AlertDialog.Builder(this)
-            .setTitle("Enable Accessibility Service")
-            .setMessage("FocusGuard needs Accessibility Service to detect and block apps on Android 15+.\n\n" +
-                "1. Tap 'Open Settings' below\n" +
-                "2. Find 'FocusGuard' in the list\n" +
-                "3. Tap it and enable the service\n" +
-                "4. Return to FocusGuard")
-            .setPositiveButton("Open Settings") { _, _ ->
-                startActivityForResult(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), REQUEST_ACCESSIBILITY)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     private fun initViews() {
@@ -143,13 +116,13 @@ class MainActivity : AppCompatActivity() {
         cardManageApps = findViewById(R.id.cardManageApps)
         cardViewStats = findViewById(R.id.cardViewStats)
 
-        btnSetTime.setOnClickListener { showTimePicker() }
-        btnEnableAdmin.setOnClickListener { requestAdminPermission() }
-        btnEnableAccessibility.setOnClickListener { openAccessibilitySettings() }
+        btnSetTime.setOnClickListener { controls.pickResetTime() }
+        btnEnableAdmin.setOnClickListener { Permissions.requestAdmin(this) }
+        btnEnableAccessibility.setOnClickListener { Permissions.openAccessibility(this) }
         btnStartBlocking.setOnClickListener { toggleBlocking() }
-        findViewById<Button>(R.id.btnNightToggle).setOnClickListener { toggleNightLock() }
-        findViewById<Button>(R.id.btnNightTimes).setOnClickListener { pickNightTimes() }
-        findViewById<Button>(R.id.btnNightTest).setOnClickListener { confirmNightTest() }
+        findViewById<Button>(R.id.btnNightToggle).setOnClickListener { controls.toggleNightLock() }
+        findViewById<Button>(R.id.btnNightTimes).setOnClickListener { controls.pickNightTimes() }
+        findViewById<Button>(R.id.btnNightTest).setOnClickListener { controls.testNightLock() }
 
         cardQuickSession.setOnClickListener {
             startActivity(Intent(this, SessionActivity::class.java))
@@ -193,18 +166,18 @@ class MainActivity : AppCompatActivity() {
                 btnStartBlocking.visibility = Button.GONE
             }
             overrideEnd != null -> {
-                tvStatus.text = "Status: Emergency override until ${clockTime(overrideEnd)}"
+                tvStatus.text = "Status: Emergency override until ${controls.clockTime(overrideEnd)}"
                 btnStartBlocking.text = "Emergency Override Active"
                 btnStartBlocking.isEnabled = false
             }
             focusEnd != null -> {
-                tvStatus.text = "Status: FOCUS MODE ACTIVE until ${clockTime(focusEnd)}"
+                tvStatus.text = "Status: FOCUS MODE ACTIVE until ${controls.clockTime(focusEnd)}"
                 btnStartBlocking.text = "Stop Focus Mode (Locked)"
                 btnStartBlocking.isEnabled = false
             }
             else -> {
                 tvStatus.text = if (sessionEnd != null) {
-                    "Status: Focus session until ${clockTime(sessionEnd)}"
+                    "Status: Focus session until ${controls.clockTime(sessionEnd)}"
                 } else {
                     "Status: Ready to start"
                 }
@@ -218,142 +191,24 @@ class MainActivity : AppCompatActivity() {
         // Redraw when the current lock or override runs out.
         uiHandler.removeCallbacksAndMessages(null)
         state.nextChangeAt()?.let { at ->
-            uiHandler.postDelayed({ refreshAll() }, (at - System.currentTimeMillis()).coerceAtLeast(0) + 500)
+            uiHandler.postDelayed({ refreshAll() }, (at - state.now()).coerceAtLeast(0) + 500)
         }
     }
 
     private fun showNightLock(state: FocusState) {
-        val end = state.nightEndsAt()
-        val window = "${minuteText(state.nightStartMinute)} to ${minuteText(state.nightEndMinute)}"
-        findViewById<TextView>(R.id.tvNightStatus).text = when {
-            end != null -> "Active until ${clockTime(end)}"
-            state.nightEnabled -> "On: every day from $window"
-            else -> "Off (set to $window)"
-        }
+        val fixed = state.nightEndsAt() != null
+        findViewById<TextView>(R.id.tvNightStatus).text = controls.nightStatus()
         findViewById<Button>(R.id.btnNightToggle).apply {
             setText(if (state.nightEnabled) R.string.night_turn_off else R.string.night_turn_on)
-            isEnabled = end == null
+            isEnabled = !fixed
         }
-        findViewById<Button>(R.id.btnNightTimes).isEnabled = end == null
-        findViewById<Button>(R.id.btnNightTest).isEnabled = end == null
-    }
-
-    private fun minuteText(minute: Int) =
-        String.format(Locale.getDefault(), "%02d:%02d", minute / 60, minute % 60)
-
-    /** Night Lock needs the accessibility service, and device admin to lock before Android 9. */
-    private fun nightLockPermitted(): Boolean {
-        if (!isAccessibilityServiceEnabled()) {
-            openAccessibilitySettings()
-            return false
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P && !isAdminActive()) {
-            requestAdminPermission()
-            return false
-        }
-        return true
-    }
-
-    private fun toggleNightLock() {
-        val state = FocusState.get(this)
-        if (state.nightEnabled) {
-            state.setNightEnabled(false)
-            refreshAll()
-            return
-        }
-        if (!nightLockPermitted()) return
-        val start = state.nightStartMinute
-        val end = state.nightEndMinute
-        val now = if (state.nightWouldBeActive(start, end)) "\n\nIT STARTS AT ONCE, because that time is now." else ""
-        confirmNight(
-            "Turn on Night Lock?",
-            "Every day from ${minuteText(start)} to ${minuteText(end)} the phone is locked down.$now",
-            "Turn on"
-        ) {
-            state.setNightEnabled(true)
-            refreshAll()
-        }
-    }
-
-    private fun confirmNightTest() {
-        if (!nightLockPermitted()) return
-        confirmNight(
-            "Test Night Lock?",
-            "The real Night Lock starts now and ends by itself after 5 minutes.",
-            "Start test"
-        ) {
-            FocusState.get(this).startNightTest()
-            refreshAll()
-        }
-    }
-
-    private fun confirmNight(title: String, lead: String, action: String, onYes: () -> Unit) {
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setMessage(lead + "\n\n" + NIGHT_LOCK_TERMS)
-            .setPositiveButton(action) { _, _ -> onYes() }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun pickNightTimes() {
-        val state = FocusState.get(this)
-        pickMinute("Night Lock starts at", state.nightStartMinute) { start ->
-            pickMinute("Night Lock ends at", state.nightEndMinute) { end -> saveNightTimes(start, end) }
-        }
-    }
-
-    private fun pickMinute(title: String, current: Int, onPicked: (Int) -> Unit) {
-        TimePickerDialog(this, { _, hour, minute -> onPicked(hour * 60 + minute) },
-            current / 60, current % 60, true)
-            .apply { setTitle(title) }
-            .show()
-    }
-
-    private fun saveNightTimes(start: Int, end: Int) {
-        val state = FocusState.get(this)
-        if (start == end) {
-            Toast.makeText(this, "Start and end must be different", Toast.LENGTH_LONG).show()
-            return
-        }
-        val save = {
-            state.setNightSchedule(start, end)
-            refreshAll()
-        }
-        if (state.nightEnabled && state.nightWouldBeActive(start, end)) {
-            confirmNight(
-                "Start Night Lock now?",
-                "Those times include the present moment, so IT STARTS AT ONCE.",
-                "Save and start"
-            ) { save() }
-        } else {
-            save()
-        }
+        findViewById<Button>(R.id.btnNightTimes).isEnabled = !fixed
+        findViewById<Button>(R.id.btnNightTest).isEnabled = !fixed
     }
 
     private fun refreshAll() {
         FocusController.refresh(this)
         updateUI()
-    }
-
-    private fun clockTime(at: Long): String {
-        val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))
-        return if (DateUtils.isToday(at)) "$time today" else "$time tomorrow"
-    }
-
-    private fun showTimePicker() {
-        val state = FocusState.get(this)
-        if (state.focusEndsAt() != null) {
-            Toast.makeText(this, "Cannot change settings during focus mode!", Toast.LENGTH_LONG).show()
-            return
-        }
-
-        TimePickerDialog(this, { _, hour, minute ->
-            state.setResetTime(hour, minute)
-            updateUI()
-            Toast.makeText(this, String.format(Locale.getDefault(),
-                "Focus Mode will end at %02d:%02d", hour, minute), Toast.LENGTH_SHORT).show()
-        }, state.resetHour, state.resetMinute, true).show()
     }
 
     private fun toggleBlocking() {
@@ -364,15 +219,15 @@ class MainActivity : AppCompatActivity() {
 
         if (!isAccessibilityServiceEnabled()) {
             Toast.makeText(this, "Please enable Accessibility Service first", Toast.LENGTH_SHORT).show()
-            openAccessibilitySettings()
+            Permissions.openAccessibility(this)
             return
         }
 
-        val end = clockTime(FocusState.get(this).nextResetAt())
+        val end = controls.clockTime(FocusState.get(this).nextResetAt())
         AlertDialog.Builder(this)
             .setTitle("Start Focus Mode?")
             .setMessage("Your selected apps will be blocked right away, until $end.\n\nAre you ready?")
-            .setPositiveButton("Yes, Start Focus") { _, _ -> startFocusMode() }
+            .setPositiveButton("Yes, Start Focus") { _, _ -> lockSetup.beforeLock { startFocusMode() } }
             .setNegativeButton("Cancel", null)
             .show()
     }
@@ -389,22 +244,6 @@ class MainActivity : AppCompatActivity() {
         return devicePolicyManager.isAdminActive(adminComponent)
     }
 
-    private fun requestAdminPermission() {
-        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
-            putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "FocusGuard needs device admin permission to block apps and enforce focus mode.")
-        }
-        startActivityForResult(intent, REQUEST_ADMIN)
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_ADMIN || requestCode == REQUEST_ACCESSIBILITY) {
-            updateUI()
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         refreshAll()
@@ -417,6 +256,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
         menuInflater.inflate(R.menu.menu_main, menu)
+        // Debug information is for development builds only.
+        menu?.findItem(R.id.action_debug)?.isVisible =
+            applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         return true
     }
 
@@ -438,7 +280,7 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             R.id.action_settings -> {
-                Toast.makeText(this, "Settings coming soon!", Toast.LENGTH_SHORT).show()
+                startActivity(Intent(this, SettingsActivity::class.java))
                 true
             }
             R.id.action_debug -> {
@@ -454,7 +296,7 @@ class MainActivity : AppCompatActivity() {
         val allowedApps = database.getAllowedApps()
 
         val message = """
-            Usage Stats: ${hasUsageStatsPermission()}
+            Usage Stats: ${AppMonitorService.hasUsageAccess(this)}
             Admin Active: ${isAdminActive()}
             Accessibility: ${isAccessibilityServiceEnabled()}
             Is Blocking: ${FocusState.get(this).isBlockingNow()}

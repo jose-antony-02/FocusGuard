@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView android:id="@+id/tvResetTime" style="@style/SettingsLabel"/>
+        <Button android:id="@+id/btnResetTime" style="@style/SettingsButton" android:text="@string/settings_change_reset"/>
+
+        <TextView android:id="@+id/tvSettingsNight" style="@style/SettingsLabel"/>
+        <Button android:id="@+id/btnSettingsNightToggle" style="@style/SettingsButton"/>
+        <Button android:id="@+id/btnSettingsNightTimes" style="@style/SettingsButton" android:text="@string/night_change_times"/>
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchProtection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:minHeight="48dp"
+            android:text="@string/settings_protect"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp"/>
+        <TextView android:id="@+id/tvProtectionHelp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp"/>
+
+        <TextView android:id="@+id/tvPermAccessibility" style="@style/SettingsLabel"/>
+        <Button android:id="@+id/btnPermAccessibility" style="@style/SettingsButton" android:text="@string/settings_open"/>
+
+        <TextView android:id="@+id/tvPermAdmin" style="@style/SettingsLabel"/>
+        <Button android:id="@+id/btnPermAdmin" style="@style/SettingsButton" android:text="@string/settings_open"/>
+
+        <TextView android:id="@+id/tvPermNotifications" style="@style/SettingsLabel"/>
+        <Button android:id="@+id/btnPermNotifications" style="@style/SettingsButton" android:text="@string/settings_open"/>
+
+        <TextView android:id="@+id/tvPermUsage" style="@style/SettingsLabel"/>
+        <Button android:id="@+id/btnPermUsage" style="@style/SettingsButton" android:text="@string/settings_open"/>
+    </LinearLayout>
+</ScrollView>
