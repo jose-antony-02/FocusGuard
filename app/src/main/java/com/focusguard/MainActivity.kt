@@ -23,6 +23,7 @@ import com.focusguard.focus.FocusController
 import com.focusguard.focus.FocusState
 import com.focusguard.service.FocusGuardAccessibilityService
 import com.focusguard.ui.AppSelectionActivity
+import com.focusguard.ui.AccessibilityWatch
 import com.focusguard.ui.LockSetup
 import com.focusguard.ui.Permissions
 import com.focusguard.ui.ScheduleControls
@@ -242,6 +243,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun isAdminActive(): Boolean {
         return devicePolicyManager.isAdminActive(adminComponent)
+    }
+
+    private val accessibilityWatch = AccessibilityWatch(this) { refreshAll() }
+
+    override fun onStart() {
+        super.onStart()
+        accessibilityWatch.start()
+    }
+
+    override fun onStop() {
+        accessibilityWatch.stop()
+        super.onStop()
     }
 
     override fun onResume() {

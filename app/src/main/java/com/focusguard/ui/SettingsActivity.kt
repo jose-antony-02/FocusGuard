@@ -46,6 +46,18 @@ class SettingsActivity : AppCompatActivity() {
         onClick(R.id.btnPermUsage) { Permissions.openUsageAccess(this) }
     }
 
+    private val accessibilityWatch = AccessibilityWatch(this) { render() }
+
+    override fun onStart() {
+        super.onStart()
+        accessibilityWatch.start()
+    }
+
+    override fun onStop() {
+        accessibilityWatch.stop()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         render()
