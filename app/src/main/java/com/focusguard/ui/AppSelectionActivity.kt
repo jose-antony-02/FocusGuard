@@ -1,5 +1,6 @@
 package com.focusguard.ui
 
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -19,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.focusguard.R
 import com.focusguard.data.AppDatabase
 import com.focusguard.data.models.InstalledApp
+import com.focusguard.focus.Blocker
 
 class AppSelectionActivity : AppCompatActivity() {
 
@@ -106,52 +108,35 @@ class AppSelectionActivity : AppCompatActivity() {
         adapter.updateData(allApps.toMutableList())
     }
 
+    /** Every app with an icon, and anything already blocked, that can be blocked. */
     private fun getInstalledApps(): List<InstalledApp> {
         val pm = packageManager
-        val packages = try {
-            pm.getInstalledApplications(PackageManager.GET_META_DATA)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to get installed applications", e)
-            emptyList<ApplicationInfo>()
-        }
-
-        Log.d(TAG, "Total packages found: ${packages.size}")
+        val launchable = pm.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+        ).map { it.activityInfo.packageName }
 
         val blockedApps = database.getBlockedApps()
         val allowedApps = database.getAllowedApps()
+        val neverBlocked = Blocker.neverBlocked(this)
 
-        val apps = packages
-            .filter { appInfo ->
-                // Filter out system apps but keep updated system apps
-                val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
-                        (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
-                !isSystem
-            }
-            .filter { it.packageName != packageName } // Exclude self
-            .mapNotNull { appInfo ->
+        return (launchable + blockedApps).distinct()
+            .filter { it !in neverBlocked }
+            .mapNotNull { name ->
                 try {
-                    val appName = pm.getApplicationLabel(appInfo)?.toString()
-                        ?: appInfo.packageName
-                    val icon = pm.getApplicationIcon(appInfo.packageName)
-                    val isSystemApp = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-
+                    val appInfo = pm.getApplicationInfo(name, 0)
                     InstalledApp(
-                        packageName = appInfo.packageName,
-                        appName = appName,
-                        icon = icon,
-                        isSystemApp = isSystemApp,
-                        isBlocked = blockedApps.contains(appInfo.packageName),
-                        isAllowed = allowedApps.contains(appInfo.packageName)
+                        packageName = name,
+                        appName = pm.getApplicationLabel(appInfo).toString(),
+                        icon = pm.getApplicationIcon(appInfo),
+                        isSystemApp = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+                        isBlocked = name in blockedApps,
+                        isAllowed = name in allowedApps
                     )
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to load app info for ${appInfo.packageName}", e)
-                    null
+                } catch (e: PackageManager.NameNotFoundException) {
+                    null // On the list but no longer installed.
                 }
             }
             .sortedBy { it.appName.lowercase() }
-
-        Log.d(TAG, "Filtered to ${apps.size} user apps")
-        return apps
     }
 
     private fun updateAppStatus(app: InstalledApp, isBlocked: Boolean) {

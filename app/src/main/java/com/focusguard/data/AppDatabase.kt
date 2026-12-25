@@ -32,7 +32,10 @@ class AppDatabase private constructor(private val context: Context) : FocusLog {
         }
     }
 
-    // Default allowed apps - these are NEVER blocked
+    // Default allowed apps - these are NEVER blocked. Camera, contacts and phone
+    // stay for safety. Settings stays so that Wi-Fi, accessibility and emergency
+    // settings cannot be locked away; "Protect FocusGuard" covers its own pages.
+    // The Google app is not here: it is a news feed and can be chosen.
     val defaultAllowedApps = setOf(
         "com.android.camera",
         "com.android.camera2",
@@ -52,7 +55,6 @@ class AppDatabase private constructor(private val context: Context) : FocusLog {
         "com.actionlauncher.playstore",
         "com.google.android.inputmethod.latin",
         "com.android.inputmethod.latin",
-        "com.google.android.googlequicksearchbox",
         "com.android.settings",
         "com.android.phone",
         "com.samsung.android.dialer"

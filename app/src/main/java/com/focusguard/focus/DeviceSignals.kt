@@ -8,11 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
-import android.os.Build
 import android.os.PowerManager
 import android.os.UserManager
 import android.provider.AlarmClock
-import android.telecom.TelecomManager
 import com.focusguard.AdminReceiver
 
 /** Reads the phone's state for [NightRules]. None of this needs a new permission. */
@@ -45,20 +43,15 @@ object DeviceSignals {
     }
 
     fun apps(context: Context): NightApps {
-        val telecom = context.getSystemService(TelecomManager::class.java)
-        val dialers = listOfNotNull(
-            telecom?.defaultDialerPackage,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) telecom?.systemDialerPackage else null
-        )
         val keyboards = Blocker.keyboards(context)
         return NightApps(
             ownPackage = context.packageName,
-            alwaysAllowed = SYSTEM_PACKAGES + dialers + keyboards,
+            alwaysAllowed = SYSTEM_PACKAGES + SystemLookups.get(context).dialers + keyboards,
             clocks = clocks(context)
         )
     }
 
-    private fun clocks(context: Context): Set<String> =
+    fun clocks(context: Context): Set<String> =
         listOf(AlarmClock.ACTION_SHOW_ALARMS, AlarmClock.ACTION_SET_ALARM)
             .flatMap { context.packageManager.queryIntentActivities(Intent(it), 0) }
             .map { it.activityInfo.packageName }

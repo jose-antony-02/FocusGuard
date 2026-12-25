@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.inputmethod.InputMethodManager
 import com.focusguard.BlockActivity
 import com.focusguard.data.AppDatabase
 
@@ -39,26 +38,31 @@ object Blocker {
     fun isTransient(context: Context, packageName: String): Boolean =
         packageName == SYSTEM_UI || packageName in keyboards(context)
 
-    fun keyboards(context: Context): Set<String> =
-        context.getSystemService(InputMethodManager::class.java)
-            .enabledInputMethodList.map { it.packageName }.toSet()
+    fun keyboards(context: Context): Set<String> = SystemLookups.get(context).keyboards
 
-    private fun defaultLauncher(context: Context): String? {
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        return context.packageManager
-            .resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
-    }
+    /** Emergency apps, which have launcher icons and must always open. */
+    private val EMERGENCY = setOf("com.android.emergency", "com.google.android.apps.safetyhub")
 
     /**
-     * Whether [packageName] must be blocked now. The launcher and keyboards are
-     * never blocked: blocking where "Home" leads would loop for ever.
+     * Apps that can never be blocked, however the block list reads. The launcher
+     * and keyboards are among them: blocking where "Home" leads would loop for ever.
      */
+    fun neverBlocked(context: Context): Set<String> {
+        val system = SystemLookups.get(context)
+        return AppDatabase.getInstance(context).getAllowedApps() + system.keyboards + system.dialers +
+            EMERGENCY + listOfNotNull(system.launcher, context.packageName, SYSTEM_UI)
+    }
+
+    /** Whether [packageName] must be blocked now. */
     fun mustBlock(context: Context, state: FocusState, packageName: String): Boolean =
         state.isBlockingNow() &&
-            packageName != context.packageName &&
             AppDatabase.getInstance(context).isAppBlocked(packageName) &&
-            !isTransient(context, packageName) &&
-            packageName != defaultLauncher(context)
+            packageName !in neverBlocked(context) &&
+            !isRingingClock(context, packageName)
+
+    /** A ringing alarm can always be switched off. */
+    private fun isRingingClock(context: Context, packageName: String): Boolean =
+        packageName in DeviceSignals.clocks(context) && DeviceSignals.alarmRinging(context)
 
     fun userIsElsewhere() = gate.clear()
 
