@@ -48,18 +48,20 @@ class FocusWidget : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetId: Int
     ) {
-        val isActive = FocusState.get(context).focusEndsAt() != null
+        val state = FocusState.get(context)
+        val isActive = state.focusEndsAt() != null
+        val night = if (state.nightEndsAt() != null) "\nNight Lock active" else ""
 
         val views = RemoteViews(context.packageName, R.layout.widget_focus)
 
         // Update UI based on state
         if (isActive) {
-            views.setTextViewText(R.id.widgetStatus, "Focus Mode: ON")
+            views.setTextViewText(R.id.widgetStatus, "Focus Mode: ON$night")
             views.setTextViewText(R.id.widgetButton, "Stop")
             views.setInt(R.id.widgetContainer, "setBackgroundColor",
                 context.getColor(R.color.primary))
         } else {
-            views.setTextViewText(R.id.widgetStatus, "Focus Mode: OFF")
+            views.setTextViewText(R.id.widgetStatus, "Focus Mode: OFF$night")
             views.setTextViewText(R.id.widgetButton, "Start")
             views.setInt(R.id.widgetContainer, "setBackgroundColor",
                 context.getColor(R.color.text_secondary))

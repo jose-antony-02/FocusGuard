@@ -3,6 +3,7 @@ package com.focusguard.ui
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.view.View
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -12,6 +13,7 @@ import com.focusguard.R
 import com.focusguard.data.AppDatabase
 import com.focusguard.focus.FocusController
 import com.focusguard.focus.FocusState
+import com.focusguard.focus.NightScreens
 
 class EmergencyOverrideActivity : AppCompatActivity() {
 
@@ -51,7 +53,19 @@ class EmergencyOverrideActivity : AppCompatActivity() {
             }
         }
 
+        // The 60 second wait is longer than many screen timeouts.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         startWaitTimer()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        NightScreens.visible++
+    }
+
+    override fun onStop() {
+        super.onStop()
+        NightScreens.visible--
     }
 
     private fun startWaitTimer() {
@@ -66,6 +80,7 @@ class EmergencyOverrideActivity : AppCompatActivity() {
 
             override fun onFinish() {
                 canOverride = true
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 btnConfirmOverride.isEnabled = true
                 btnConfirmOverride.alpha = 1.0f
                 tvEmergencyMessage.text = "You can now proceed with the override, but remember why you started this focus session."
@@ -80,13 +95,15 @@ class EmergencyOverrideActivity : AppCompatActivity() {
     private fun performEmergencyOverride() {
         // Pause blocking; it resumes by itself, so the monitor service stays up.
         val state = FocusState.get(this)
-        state.startOverride()
+        val started = state.startOverride()
         FocusController.refresh(this, state)
 
         // Record this as an override
-        database.getDailyStats().apply {
-            emergencyOverrides++
-            database.saveDailyStats(this)
+        if (started) {
+            database.getDailyStats().apply {
+                emergencyOverrides++
+                database.saveDailyStats(this)
+            }
         }
 
         Toast.makeText(this, "Emergency override activated for 30 minutes", Toast.LENGTH_LONG).show()

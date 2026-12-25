@@ -58,6 +58,10 @@ class StatsActivity : AppCompatActivity() {
         tvTodayAttempts.text = todayStats.blockedAttempts.toString()
         tvTodayTime.text = "${todayStats.focusTimeMinutes} min"
 
+        val weekOverrides = database.getWeeklyStats().sumOf { it.emergencyOverrides }
+        findViewById<TextView>(R.id.tvOverrides).text =
+            "Emergency overrides: ${todayStats.emergencyOverrides} today, $weekOverrides in 7 days"
+
         // Weekly chart
         setupWeeklyChart()
     }

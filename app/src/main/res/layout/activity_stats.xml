@@ -197,6 +197,15 @@
         </androidx.cardview.widget.CardView>
 
         <!-- Weekly Chart -->
+        <TextView
+            android:id="@+id/tvOverrides"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:gravity="center"
+            android:textSize="14sp"
+            android:textColor="@color/text_secondary"/>
+
         <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

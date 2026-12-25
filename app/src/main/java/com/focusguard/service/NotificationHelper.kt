@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.focusguard.MainActivity
 import com.focusguard.R
+import com.focusguard.focus.FocusState
 
 class NotificationHelper(private val context: Context) {
 
@@ -65,7 +66,13 @@ class NotificationHelper(private val context: Context) {
 
         return NotificationCompat.Builder(context, CHANNEL_ID_SERVICE)
             .setContentTitle("FocusGuard Active")
-            .setContentText("Focus mode is running - blocking distracting apps")
+            .setContentText(
+                if (FocusState.get(context).nightEndsAt() != null) {
+                    "Night Lock and app blocking are on"
+                } else {
+                    "Blocking your selected apps"
+                }
+            )
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
             .setContentIntent(pendingIntent)
             .setOngoing(true)

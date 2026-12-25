@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -54,6 +55,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardViewStats: CardView
 
     companion object {
+        private const val NIGHT_LOCK_TERMS =
+            "Still available: calls and the phone app, emergency calls, incoming calls, " +
+                "your keyboard, alarm apps while an alarm rings, and Emergency access " +
+                "(60 second wait, then 30 minutes unlocked).\n\n" +
+                "Not available: everything else, including Settings. You cannot change " +
+                "or turn off Night Lock while it is running.\n\n" +
+                "A normal app cannot stop you restarting in safe mode or removing its " +
+                "permissions. Some phones also stop background apps: exclude FocusGuard " +
+                "from battery optimisation."
         const val PREFS_NAME = "FocusGuardPrefs"
         const val KEY_RESET_HOUR = "reset_hour"
         const val KEY_RESET_MINUTE = "reset_minute"
@@ -137,6 +147,9 @@ class MainActivity : AppCompatActivity() {
         btnEnableAdmin.setOnClickListener { requestAdminPermission() }
         btnEnableAccessibility.setOnClickListener { openAccessibilitySettings() }
         btnStartBlocking.setOnClickListener { toggleBlocking() }
+        findViewById<Button>(R.id.btnNightToggle).setOnClickListener { toggleNightLock() }
+        findViewById<Button>(R.id.btnNightTimes).setOnClickListener { pickNightTimes() }
+        findViewById<Button>(R.id.btnNightTest).setOnClickListener { confirmNightTest() }
 
         cardQuickSession.setOnClickListener {
             startActivity(Intent(this, SessionActivity::class.java))
@@ -200,10 +213,121 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        showNightLock(state)
+
         // Redraw when the current lock or override runs out.
         uiHandler.removeCallbacksAndMessages(null)
         state.nextChangeAt()?.let { at ->
             uiHandler.postDelayed({ refreshAll() }, (at - System.currentTimeMillis()).coerceAtLeast(0) + 500)
+        }
+    }
+
+    private fun showNightLock(state: FocusState) {
+        val end = state.nightEndsAt()
+        val window = "${minuteText(state.nightStartMinute)} to ${minuteText(state.nightEndMinute)}"
+        findViewById<TextView>(R.id.tvNightStatus).text = when {
+            end != null -> "Active until ${clockTime(end)}"
+            state.nightEnabled -> "On: every day from $window"
+            else -> "Off (set to $window)"
+        }
+        findViewById<Button>(R.id.btnNightToggle).apply {
+            setText(if (state.nightEnabled) R.string.night_turn_off else R.string.night_turn_on)
+            isEnabled = end == null
+        }
+        findViewById<Button>(R.id.btnNightTimes).isEnabled = end == null
+        findViewById<Button>(R.id.btnNightTest).isEnabled = end == null
+    }
+
+    private fun minuteText(minute: Int) =
+        String.format(Locale.getDefault(), "%02d:%02d", minute / 60, minute % 60)
+
+    /** Night Lock needs the accessibility service, and device admin to lock before Android 9. */
+    private fun nightLockPermitted(): Boolean {
+        if (!isAccessibilityServiceEnabled()) {
+            openAccessibilitySettings()
+            return false
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P && !isAdminActive()) {
+            requestAdminPermission()
+            return false
+        }
+        return true
+    }
+
+    private fun toggleNightLock() {
+        val state = FocusState.get(this)
+        if (state.nightEnabled) {
+            state.setNightEnabled(false)
+            refreshAll()
+            return
+        }
+        if (!nightLockPermitted()) return
+        val start = state.nightStartMinute
+        val end = state.nightEndMinute
+        val now = if (state.nightWouldBeActive(start, end)) "\n\nIT STARTS AT ONCE, because that time is now." else ""
+        confirmNight(
+            "Turn on Night Lock?",
+            "Every day from ${minuteText(start)} to ${minuteText(end)} the phone is locked down.$now",
+            "Turn on"
+        ) {
+            state.setNightEnabled(true)
+            refreshAll()
+        }
+    }
+
+    private fun confirmNightTest() {
+        if (!nightLockPermitted()) return
+        confirmNight(
+            "Test Night Lock?",
+            "The real Night Lock starts now and ends by itself after 5 minutes.",
+            "Start test"
+        ) {
+            FocusState.get(this).startNightTest()
+            refreshAll()
+        }
+    }
+
+    private fun confirmNight(title: String, lead: String, action: String, onYes: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(lead + "\n\n" + NIGHT_LOCK_TERMS)
+            .setPositiveButton(action) { _, _ -> onYes() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun pickNightTimes() {
+        val state = FocusState.get(this)
+        pickMinute("Night Lock starts at", state.nightStartMinute) { start ->
+            pickMinute("Night Lock ends at", state.nightEndMinute) { end -> saveNightTimes(start, end) }
+        }
+    }
+
+    private fun pickMinute(title: String, current: Int, onPicked: (Int) -> Unit) {
+        TimePickerDialog(this, { _, hour, minute -> onPicked(hour * 60 + minute) },
+            current / 60, current % 60, true)
+            .apply { setTitle(title) }
+            .show()
+    }
+
+    private fun saveNightTimes(start: Int, end: Int) {
+        val state = FocusState.get(this)
+        if (start == end) {
+            Toast.makeText(this, "Start and end must be different", Toast.LENGTH_LONG).show()
+            return
+        }
+        val save = {
+            state.setNightSchedule(start, end)
+            refreshAll()
+        }
+        if (state.nightEnabled && state.nightWouldBeActive(start, end)) {
+            confirmNight(
+                "Start Night Lock now?",
+                "Those times include the present moment, so IT STARTS AT ONCE.",
+                "Save and start"
+            ) { save() }
+        } else {
+            save()
         }
     }
 
@@ -304,10 +428,12 @@ class MainActivity : AppCompatActivity() {
             }
             R.id.action_emergency -> {
                 val state = FocusState.get(this)
-                if (state.focusEndsAt() != null && state.overrideEndsAt() == null) {
+                if ((state.focusEndsAt() != null || state.nightEndsAt() != null) &&
+                    state.overrideEndsAt() == null
+                ) {
                     startActivity(Intent(this, com.focusguard.ui.EmergencyOverrideActivity::class.java))
                 } else {
-                    Toast.makeText(this, "Emergency override only available during focus mode", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Emergency override only available during Focus Mode or Night Lock", Toast.LENGTH_SHORT).show()
                 }
                 true
             }
