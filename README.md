@@ -14,6 +14,7 @@ FocusGuard makes distraction harder. It is a normal app, not a device manager, s
 - **Timed sessions**: 15, 25, 60 minutes or your own length. A session can be ended early from its screen.
 - **Night Lock**: every day in a time window (default 22:00 to 10:00) the phone is limited to calls, emergency calls, the keyboard, ringing alarms and emergency access. Includes a 5 minute test.
 - **Emergency access**: wait 60 seconds, get 30 minutes. Each use is counted.
+- **App list**: every app with a launcher icon. FocusGuard, phone, contacts, camera, Settings, the home screen, keyboards and emergency apps cannot be blocked, and a clock app opens while its alarm rings.
 - **Block list rules**: during any lock, including an emergency pause, apps can be added but not removed.
 - **Protect FocusGuard during locks** (optional): sends you Home from the Settings pages that switch FocusGuard off.
 - **Reminders**: 10 minutes before Focus Mode ends and 10 minutes before Night Lock starts.

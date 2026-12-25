@@ -29,6 +29,7 @@ class JourneyTest {
 
     private fun newService() =
         Robolectric.buildService(FocusGuardAccessibilityService::class.java).create().get()
+            .also { it.queryExecutor = java.util.concurrent.Executor { task -> task.run() } }
 
     private fun FocusGuardAccessibilityService.tryOpening(name: String, times: Int) = repeat(times) {
         open(name)

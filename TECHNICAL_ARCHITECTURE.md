@@ -30,11 +30,22 @@ There is no server and no database library. Everything is stored in SharedPrefer
 
 ## Enforcement
 
-`FocusGuardAccessibilityService` handles window changes and also checks the active window once a second while something is locked. Order of checks:
+`FocusGuardAccessibilityService` handles window changes and also checks the active window once a second while something is locked.
+
+Asking for the active window (`getRootInActiveWindow`) waits up to 5 seconds for a reply from the front app's UI thread ([client](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/view/accessibility/AccessibilityInteractionClient.java), [controller](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/view/AccessibilityInteractionController.java)), which is slow while an app is starting. So:
+
+- A fresh event (under 1 s old, newer than the last one) whose class is an activity of its package is acted on at once.
+- Dialogs, popups, overlays and late events are checked against the active window, on a background thread.
+- A window answer is dropped if another activity has opened since it was asked for.
+- Keyboard, launcher and dialer lookups are cached for 5 seconds.
+
+Order of checks:
 
 1. Night Lock: only the phone, keyboard, system dialogs and ringing alarm apps are allowed.
 2. Protection: go Home from a page that would disable FocusGuard.
 3. Block list: go Home, then show `BlockActivity`.
+
+Never blocked, whatever the list says (`Blocker.neverBlocked`): FocusGuard, the launcher, keyboards, dialers, contacts, camera, system UI, emergency apps and Settings. The Settings exception keeps Wi-Fi, accessibility and emergency settings reachable. The Google app can be blocked. A clock app is let through while an alarm rings.
 
 `AppMonitorService` is a fallback using usage access, active only while the accessibility service is not connected.
 

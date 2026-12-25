@@ -109,7 +109,8 @@ class EscapesTest {
 
     private fun serviceShowing(vararg texts: String): FocusGuardAccessibilityService {
         val service = Robolectric.buildService(FocusGuardAccessibilityService::class.java).create().get()
-        service.readScreen = { ScreenInfo(it, "com.android.settings.SubSettings", texts.toList()) }
+            .also { it.queryExecutor = java.util.concurrent.Executor { task -> task.run() } }
+        service.readScreen = { name, _ -> ScreenInfo(name, "com.android.settings.SubSettings", texts.toList()) }
         return service
     }
 

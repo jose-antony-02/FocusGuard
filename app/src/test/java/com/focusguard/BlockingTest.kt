@@ -42,6 +42,7 @@ class BlockingTest {
         database.addBlockedApp(BAD)
         com.focusguard.focus.FocusState.get(context).setProtection(false)
         service = Robolectric.buildService(FocusGuardAccessibilityService::class.java).create().get()
+            .also { it.queryExecutor = java.util.concurrent.Executor { task -> task.run() } }
         // Version 1.1 kept these in fields; lets the same tests run against it.
         for ((name, value) in listOf("prefs" to prefs, "database" to database)) {
             runCatching {

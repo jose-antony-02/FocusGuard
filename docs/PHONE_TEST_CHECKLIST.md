@@ -17,6 +17,12 @@ Nothing here has been run on a phone or emulator yet. Do the steps in order. Kee
 10. Restart the phone during Focus Mode. Blocking resumes without opening FocusGuard.
 11. At the reset time blocking stops by itself.
 
+11a. The app list shows preinstalled apps such as YouTube, Messages, Calendar and the Google app, and does not show Settings, Phone, Camera or WebView. After Block all, Settings, Phone, Camera and emergency information still open.
+11b. Time how long a blocked app stays visible, opening it cold ten times. It should leave almost at once.
+11c. Open and close blocked and allowed apps quickly in turn. You are never sent Home from an allowed app. A notification shade, keyboard or dialog over an allowed app does nothing.
+11d. During Focus Mode with Clock blocked, let an alarm ring: you can stop it.
+11e. With FocusGuard's main or Settings screen open in split screen, switch the accessibility service on: the status updates by itself.
+
 ## C. Widget
 12. With nothing locked, the widget's Start button starts Focus Mode. Afterwards it reads Open and cannot stop it.
 13. Turn the accessibility service off (nothing locked): the widget offers Open, not Start. Turn it back on.

@@ -43,6 +43,7 @@ class NightLockTest {
         NightGuard.shared = NightGuard()
         NightScreens.visible = 0
         controller = Robolectric.buildService(FocusGuardAccessibilityService::class.java).create()
+        controller.get().queryExecutor = java.util.concurrent.Executor { it.run() }
         service = controller.get()
         val state = FocusState.get(context)
         // Read through the app: only its code sees the test-controlled clock.
