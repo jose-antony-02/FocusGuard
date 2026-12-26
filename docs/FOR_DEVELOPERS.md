@@ -4,7 +4,7 @@ The plain guide for users is the [README](../README.md). Design notes are in [TE
 
 - Kotlin 1.9.22, Android 8.0 (API 26) or newer, compiled and targeted at API 35
 - [MIT licence](../LICENSE)
-- No account and no internet permission; data is stored on the phone
+- No account and no internet permission; data is stored on the phone. `allowBackup` is on, so Android backup may copy it off the phone
 
 ## Behaviour in detail
 

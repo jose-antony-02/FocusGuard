@@ -4,7 +4,7 @@ FocusGuard is a free Android app that helps you put your phone down. You pick th
 
 **This is a test version.** It has not been tried on real phones yet. It has been tried on an Android 16 virtual phone (a pretend phone that runs on a computer). Something may not work on your phone.
 
-It works on Android 8.0 or newer. There is no account, the app cannot use the internet, and what it records stays on your phone.
+It works on Android 8.0 or newer. There is no account, and the app cannot use the internet. What it records is kept on your phone (if your phone backs itself up to Google, the backup may include it).
 
 ## Get the app
 
