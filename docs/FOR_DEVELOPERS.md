@@ -45,6 +45,19 @@ The plain guide for users is the [README](../README.md). Design notes are in [TE
    adb install -r app/build/outputs/apk/debug/app-debug.apk
    ```
 
+## Make a signed release
+
+`assembleRelease` makes an unsigned APK, which phones will not install. These Windows scripts sign it:
+
+1. `scripts\create-key.bat` creates the signing key, once. The key goes in `FocusGuard-key` in your user folder, outside the project. It never replaces an existing key.
+2. `scripts\build-release.bat` runs the tests, builds the app, signs it and checks the signature. The result is `app/build/outputs/apk/release/FocusGuard.apk`. It needs SDK Build-Tools 35.0.0.
+
+Both ask for the password and never save it. To keep the key somewhere else, set `FOCUSGUARD_KEY` to its full path.
+
+Back up the key and its password. Phones accept an update only if it is signed with the same key, so a lost key means everyone must uninstall first. Never commit the key. Raise `versionCode` for every release.
+
+If you build your own copy, use your own key. It cannot update a copy signed with a different one.
+
 ## Test
 
 ```bash
