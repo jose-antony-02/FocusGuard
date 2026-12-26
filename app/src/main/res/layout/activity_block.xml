@@ -48,7 +48,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="32dp"
-        android:text="Only Camera and Phone are allowed during focus time"
+        android:text="You can still use the apps you did not block"
         android:textSize="14sp"
         android:textColor="@color/white"
         android:alpha="0.7"
