@@ -77,7 +77,7 @@ FocusGuard makes distraction harder. It cannot make it impossible.
 - Changing the phone's clock or time zone can end or move a lock. Android 13 and newer can often catch a clock change, but not always.
 - Some phones stop apps running in the background. Then blocking stops too.
 
-If FocusGuard ever traps you by mistake, restart your phone in safe mode and uninstall it.
+If FocusGuard ever traps you by mistake, restart your phone in safe mode. Turn off its **device admin** permission, then uninstall it. The steps are below.
 
 ## Update or remove it
 

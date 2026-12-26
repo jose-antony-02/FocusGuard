@@ -2,7 +2,7 @@
 
 FocusGuard has been tried on an Android 16 virtual phone (a pretend phone on a computer). It has **not** been tried on a real phone. This list is for that.
 
-Do the steps in order. Keep another phone or a clock nearby. If you get stuck, restart in safe mode and uninstall FocusGuard. Write down your phone model, Android version and language.
+Do the steps in order. Keep another phone or a clock nearby. If you get stuck, restart in safe mode, turn off FocusGuard's device admin permission, then uninstall it. Write down your phone model, Android version and language.
 
 ## A. Install
 
