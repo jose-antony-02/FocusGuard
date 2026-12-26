@@ -1,84 +1,100 @@
 # FocusGuard
 
-An Android app that blocks the apps you choose during Focus Mode, timed sessions and a nightly Night Lock.
+FocusGuard is a free Android app that helps you put your phone down. You pick the apps that distract you, and FocusGuard keeps them closed for a while. It can also make your phone quiet and simple at night.
 
-- Android 8.0 (API 26) or newer
-- Kotlin, [MIT licence](LICENSE)
-- No account, no network use by the app, data stays on the phone
+**This is a test version.** It has not been tried on real phones yet. It has been tried on an Android 16 virtual phone (a pretend phone that runs on a computer). Something may not work on your phone.
 
-FocusGuard makes distraction harder. It is a normal app, not a device manager, so a determined person can get round it. See [Limitations](#limitations).
+It works on Android 8.0 or newer. There is no account, the app cannot use the internet, and what it records stays on your phone.
 
-## Features
+## Get the app
 
-- **Focus Mode**: blocks your chosen apps until a daily reset time (default 22:00). The app has no stop button for it.
-- **Timed sessions**: 15, 25, 60 minutes or your own length. A session can be ended early from its screen.
-- **Night Lock**: every day in a time window (default 22:00 to 10:00) the phone is limited to calls, emergency calls, the keyboard, ringing alarms and emergency access. Includes a 5 minute test.
-- **Emergency access**: wait 60 seconds, get 30 minutes. Each use is counted.
-- **App list**: every app with a launcher icon. FocusGuard, phone, contacts, camera, Settings, the home screen, keyboards and emergency apps cannot be blocked, and a clock app opens while its alarm rings.
-- **Block list rules**: during any lock, including an emergency pause, apps can be added but not removed.
-- **Protect FocusGuard during locks** (optional): sends you Home from the Settings pages that switch FocusGuard off.
-- **Reminders**: 10 minutes before Focus Mode ends and 10 minutes before Night Lock starts.
-- **Statistics**: blocked attempts, focus time and emergency uses per day.
-- **Widget**: shows the current state and can start Focus Mode. It can never stop a lock.
+1. On your phone, open the [download page](https://github.com/jose-antony-02/FocusGuard/releases).
+2. Tap the file that ends in `.apk`. That is the app.
+3. Open the downloaded file and tap **Install**.
 
-## Permissions
+If your phone says no:
 
-| Permission | Needed | Why |
-|---|---|---|
-| Accessibility service | Yes | Sees which app is in front, to block it. With protection on, also reads the text of Settings and uninstall screens during a lock. |
-| Device admin (lock screen only) | Yes | Locks the screen for Night Lock on Android 8, and stops casual uninstalling. |
-| Notifications | Optional | Reminders. Asked when you first start a lock (Android 13+). |
-| Usage access | Optional | Backup blocking if the accessibility service stops. |
+- **It says it cannot install apps from this source.** Tap **Settings** on that message, turn on **Allow from this source**, then go back.
+- **Play Protect asks to scan the app.** This is Google checking apps from outside the Play Store. You can let it scan.
 
-## Install
+## First setup
 
-There is no published release. Build the app yourself:
+1. Open FocusGuard. It may offer **Usage access (optional)**. This is a backup helper. Tap **Skip** or **Open Settings**.
+2. Tap **Enable Admin Permission**, then agree on the next screen.
+3. Tap **Enable Accessibility Service**, then **Open Settings**. Choose **FocusGuard** and switch it on.
+   - If the phone says **App was denied access** (or will not let you switch it on): open your phone's Settings, find **Apps**, then **FocusGuard** (this page is called **App info**). Tap the three dots at the top and choose **Allow restricted settings**. Then try this step again.
+4. Tap **Manage Apps** and tick the apps you want blocked.
+5. If your phone often closes apps to save battery, set FocusGuard's battery setting to unrestricted.
 
-1. Install [Android Studio](https://developer.android.com/studio), which includes a suitable JDK (17 or newer) and the Android SDK. Install SDK platform 35.
-2. Get the code:
+The first time you start any lock, FocusGuard asks **Protect FocusGuard during locks?** If you tap **Protect**, it sends you back to the home screen when you try to switch it off while a lock is running. It may also ask to send you notifications (reminders).
 
-   ```bash
-   git clone https://github.com/jose-antony-02/FocusGuard.git
-   cd FocusGuard
-   ```
-3. Tell Gradle where the SDK is, either with the `ANDROID_HOME` environment variable or a `local.properties` file containing `sdk.dir=...` (Android Studio writes it for you).
-4. Build. On Windows use `gradlew.bat` instead of `./gradlew`.
+## Using it
 
-   ```bash
-   ./gradlew assembleDebug
-   ```
-5. Turn on USB debugging on the phone, connect it, and install:
+A **lock** is any time FocusGuard is holding things closed. While a lock runs, you can add apps to your blocked list, but you cannot take any off.
 
-   ```bash
-   adb install -r app/build/outputs/apk/debug/app-debug.apk
-   ```
+### Focus Mode
 
-`assembleRelease` produces an unsigned APK; sign it with your own key before installing it.
+Blocks your apps until your **reset time**. That is 10 PM unless you change it with **Change Reset Time**.
 
-### First run
+Tap **Start Focus Mode**, then **Yes, Start Focus**. **There is no stop button.** If you start after the reset time, it runs until that time tomorrow, so check the time it shows you first.
 
-1. Allow device admin and the accessibility service from the main screen. On Android 13+ a sideloaded app may first need **App info > menu > Allow restricted settings**.
-2. Choose the apps to block.
-3. Exclude FocusGuard from battery optimisation if your phone stops background apps.
+### Timed sessions
 
-## Limitations
+A shorter block, good for homework. Tap **Quick Session**, then choose 15, 25 or 60 minutes, or pick your own length. You can add more time, or end it early with **End Session**.
 
-- Safe mode, `adb`, a factory reset or a second user profile get past it.
-- Without protection, Settings can switch off the accessibility service, stop the app or uninstall it.
-- Protection is best effort. It recognises pages by their text and class names. Phone makers change these, so some pages or languages may be missed, as may other routes such as accessibility shortcuts or battery restrictions.
-- Moving the clock forward is detected only on Android 13+ after the phone has obtained network time since its last restart. Otherwise it ends locks early.
-- Night Lock follows the phone's local time, so changing the time zone moves it.
-- On Android 8 to 12 the clock is trusted.
-- Some phones stop background services; blocking stops with them.
+### Night Lock
 
-## Publishing on Google Play
+Every night from 10 PM to 10 AM, the phone only does the important things: calls, emergency calls, the keyboard and alarms. Its screen shows **Call**, **Emergency access** and **Lock phone**. If you leave it alone, it locks itself.
 
-Not prepared for Play. It would need an in-app accessibility disclosure with consent and a declaration form ([policy](https://support.google.com/googleplay/android-developer/answer/10964491)), justification for `QUERY_ALL_PACKAGES`, and probably the removal of `USE_EXACT_ALARM`. Protection also needs checking against the [device and network abuse policy](https://support.google.com/googleplay/android-developer/answer/16273414).
+- **Try it first:** tap **Test for 5 minutes**. It is the real Night Lock, and it ends by itself.
+- Tap **Turn on** to use it every night.
+- Tap **Change times** to pick other hours. You cannot change them or turn it off while it is running.
 
-## Development
+The main screen also has a **widget** you can add to your phone's home screen. It shows what is locked and can start Focus Mode. It can never stop a lock.
 
-```bash
-./gradlew testDebugUnitTest lintDebug assembleDebug
-```
+## In an emergency
 
-Design notes are in [TECHNICAL_ARCHITECTURE.md](TECHNICAL_ARCHITECTURE.md). The on-phone test list is in [docs/PHONE_TEST_CHECKLIST.md](docs/PHONE_TEST_CHECKLIST.md).
+- **Calls and emergency calls always work** during Night Lock. FocusGuard never blocks your phone app.
+- Need something else? Use **Emergency access** on the Night Lock screen, or **Emergency Override** in the three-dot menu. Wait 60 seconds, then you get 30 minutes. FocusGuard counts each time.
+- For a timed session, just tap **End Session**.
+
+## Why it asks for permissions
+
+| Permission | Why |
+|---|---|
+| Accessibility (needed) | To see which app is open, so it can close a blocked one. If you chose **Protect**, it also reads the words on Settings and uninstall screens during a lock. Nothing is saved or sent anywhere. |
+| Device admin (needed) | To lock the screen at night, and so the app is not removed by accident. It asks for nothing else. |
+| Notifications (your choice) | To remind you 10 minutes before Focus Mode ends or Night Lock starts. |
+| Usage access (your choice) | A backup so blocking can carry on if accessibility stops. |
+
+## What it cannot do
+
+FocusGuard makes distraction harder. It cannot make it impossible.
+
+- Someone who knows phones well can get round it, for example by restarting in safe mode (a repair mode that switches added apps off), resetting the phone, using another user profile, or using a computer.
+- If you did not choose **Protect**, it can be switched off or removed in Settings.
+- **Protect** may miss some screens on some phones or languages.
+- Changing the phone's clock or time zone can end or move a lock. Android 13 and newer can often catch a clock change, but not always.
+- Some phones stop apps running in the background. Then blocking stops too.
+
+If FocusGuard ever traps you by mistake, restart your phone in safe mode and uninstall it.
+
+## Update or remove it
+
+**To update:** wait until no lock is running. Download the new file and install it over the old one. Your list and settings stay.
+
+Later we will change the signing key (the maker's stamp on the app) to a permanent one. That one time, you must remove the old app before installing the new one, and set it up again.
+
+**To uninstall:**
+
+1. Wait until no lock is running.
+2. In your phone's Settings, search for **device admin**, choose **FocusGuard** and turn it off.
+3. Uninstall FocusGuard like any other app.
+
+## Questions or problems
+
+[Open an issue](https://github.com/jose-antony-02/FocusGuard/issues) on GitHub. Say which phone and Android version you have, and what happened. Do not include private information, because everyone can read it.
+
+## For developers
+
+Building, tests and exact limits are in [docs/FOR_DEVELOPERS.md](docs/FOR_DEVELOPERS.md). FocusGuard is shared under the [MIT licence](LICENSE).
