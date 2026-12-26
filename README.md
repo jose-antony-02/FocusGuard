@@ -16,6 +16,7 @@ If your phone says no:
 
 - **It says it cannot install apps from this source.** Tap **Settings** on that message, turn on **Allow from this source**, then go back.
 - **Play Protect asks to scan the app.** This is Google checking apps from outside the Play Store. You can let it scan.
+- **It still says no.** Some phones have an extra guard that stops all apps from outside the Play Store. On Samsung it is called **Auto Blocker**. On some other phones it is **Advanced Protection**. These guards keep you safe, so if this is not your own phone, ask its owner first. If you turn one off to install FocusGuard, turn it back on afterwards.
 
 ## First setup
 
