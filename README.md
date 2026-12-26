@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" width="110" alt="FocusGuard logo"></p>
+
 # FocusGuard
 
 FocusGuard is a free Android app that helps you put your phone down. You pick the apps that distract you, and FocusGuard keeps them closed for a while. It can also make your phone quiet and simple at night.
