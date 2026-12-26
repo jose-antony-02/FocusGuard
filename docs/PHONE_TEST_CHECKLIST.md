@@ -1,48 +1,66 @@
 # Phone test checklist (version 1.2)
 
-Nothing here has been run on a phone or emulator yet. Do the steps in order. Keep another phone or a clock nearby. If something traps you, restart into safe mode and uninstall.
+FocusGuard has been tried on an Android 16 virtual phone (a pretend phone on a computer). It has **not** been tried on a real phone. This list is for that.
 
-## A. Install or upgrade
-1. If 1.1 is installed: start its Focus Mode, then install 1.2 over it (`adb install -r`). Focus Mode should still be on, with an end time.
-2. Check that device admin is still active (Settings > Device admin apps) and that Night Lock or the screen-lock test can lock the screen. If admin shows problems, turn it off and on once.
-3. Confirm the accessibility service is on. Open FocusGuard: Usage Access is offered once, with Skip; it does not open again.
-4. Menu > Settings shows the reset time, Night Lock, protection and four permission lines. The release build has no Debug item.
+Do the steps in order. Keep another phone or a clock nearby. If you get stuck, restart in safe mode and uninstall FocusGuard. Write down your phone model, Android version and language.
 
-## B. Blocking and the block list
-5. Block two apps. Choose a reset time a few minutes ahead.
-6. Start Focus Mode. The first time, the protection question appears; choose **Protect**. Then the notification question appears on Android 13+; allow it.
-7. Open a blocked app five times, from the icon, recents and a notification. Each time you land on the block screen or Home. "Blocked today" rises each time.
-8. In the app list: unticking, Block none and search then untick must all leave blocked apps blocked. Ticking a new app works.
-9. Emergency access: wait 60 s. Blocked apps open; they still cannot be removed from the list.
-10. Restart the phone during Focus Mode. Blocking resumes without opening FocusGuard.
-11. At the reset time blocking stops by itself.
+## A. Install
 
-11a. The app list shows preinstalled apps such as YouTube, Messages, Calendar and the Google app, and does not show Settings, Phone, Camera or WebView. After Block all, Settings, Phone, Camera and emergency information still open.
-11b. Time how long a blocked app stays visible, opening it cold ten times. It should leave almost at once.
-11c. Open and close blocked and allowed apps quickly in turn. You are never sent Home from an allowed app. A notification shade, keyboard or dialog over an allowed app does nothing.
-11d. During Focus Mode with Clock blocked, let an alarm ring: you can stop it.
-11e. With FocusGuard's main or Settings screen open in split screen, switch the accessibility service on: the status updates by itself.
+1. Download the APK on the phone and tap it. If the phone says it cannot install from this source, turn on **Allow from this source**. If Play Protect offers a scan, let it scan. The app installs and opens.
+2. On Android 13 or newer: switch on FocusGuard's accessibility service. If you see **App was denied access** (or cannot switch it on): open **App info** for FocusGuard, tap the three dots, choose **Allow restricted settings**, and try again. It works the second time.
+3. Open FocusGuard. It offers usage access once, with **Skip**. It does not offer it again.
+4. Menu > **Settings** shows the reset time, Night Lock, protection and four permission lines. A release version has no **Debug Info** in the menu.
 
-## C. Widget
-12. With nothing locked, the widget's Start button starts Focus Mode. Afterwards it reads Open and cannot stop it.
-13. Turn the accessibility service off (nothing locked): the widget offers Open, not Start. Turn it back on.
-14. The widget shows session, Night Lock and paused states.
+## B. Update over the old version
 
-## D. Protection (with a timed session of 10 minutes)
-15. Each of these should send you Home: Accessibility > FocusGuard; the device admin page for FocusGuard; App info for FocusGuard; long-press the icon > Uninstall; uninstall from Play Store.
-16. Each of these should stay usable: Wi-Fi, display, the accessibility list, another accessibility service (e.g. TalkBack's page), another app's App info, the app list, emergency information.
-17. Start emergency access and repeat one item from 15: still blocked.
-18. The protection switch cannot be turned off during a lock, and can afterwards.
-19. Note every page that behaved differently, with phone model, Android version and language. Repeat 15 in a second language if you use one.
+5. With the old version installed, block two apps and start its Focus Mode.
+6. Install the new APK over it. Do not uninstall first. (If the phone refuses because the app was signed with a different key, write that down; then you must uninstall first.)
+7. Focus Mode is still on and shows an end time. Your blocked list is still there.
+8. Device admin and accessibility are still on. The Night Lock test can lock the screen. If not, turn device admin off and on once, and write that down.
 
-## E. Night Lock
-20. Run the 5 minute test. Only calls, emergency access and lock phone are offered; other apps and Settings are blocked.
-21. During the test: receive a call, place an emergency-dialer call screen (do not dial), use the keyboard, let an alarm ring and dismiss it.
-22. Set a window starting 15 minutes ahead. A "starts soon" notification arrives 10 minutes before. Change the start time and check the reminder moves.
-23. Leave it on overnight, restart once during the night, and check it still locks and ends at the set time. Check the next evening's reminder and lock.
+## C. Blocking
 
-## F. Time and statistics
-24. Android 13+, online: start a 10 minute session, set the clock two hours ahead. The session stays. Set the clock back to automatic: it still ends on time.
-25. Change the time zone during a session: its remaining time is unchanged.
-26. Run Focus Mode across midnight: Statistics splits the time between the two days.
-27. Deny notifications (app info): locks still work; Settings shows "not allowed".
+9. Block two apps. Set the reset time a few minutes ahead.
+10. Tap **Start Focus Mode**. The first time, it asks about protection: tap **Protect**. On Android 13 or newer it then asks about notifications: allow them.
+11. Open a blocked app five times: from its icon, from recent apps and from a notification. Each time you end up on the blocked message or home screen. The "Blocked" count goes up each time.
+12. In **Manage Apps**, try to untick a blocked app, use **Unblock All**, and search then untick. The apps stay blocked. Ticking a new app works.
+13. Use **Emergency Override** and wait 60 seconds. Blocked apps open. You still cannot take apps off the list.
+14. Restart the phone during Focus Mode. Blocking carries on without opening FocusGuard.
+15. At the reset time, blocking stops by itself.
+16. The app list shows built-in apps such as YouTube, Messages, Calendar and Google. It does not show Settings, Phone, Camera or WebView. After **Block All**, Settings, Phone, Camera and emergency information still open.
+17. Open a blocked app from closed, ten times. It should disappear almost at once. Write down how long it takes.
+18. Switch quickly between blocked and allowed apps. An allowed app is never closed. Pulling down notifications, typing, or a pop-up over an allowed app does nothing.
+19. Block the Clock app, start Focus Mode and let an alarm ring. You can stop it.
+20. With FocusGuard open in split screen, switch accessibility on. The status on screen changes by itself.
+
+## D. Widget
+
+21. With nothing locked, the widget's **Start** button starts Focus Mode. Then it says **Open** and cannot stop it.
+22. With nothing locked, switch accessibility off. The widget says **Open**, not **Start**. Switch it back on.
+23. The widget shows a session, Night Lock and an emergency pause.
+
+## E. Protection (start a 10 minute session)
+
+24. Each of these sends you to the home screen: FocusGuard's accessibility page, its device admin page, its App info page, long-press the icon then uninstall, and uninstall from the Play Store if the app is listed there.
+25. Each of these still works: Wi-Fi, display, the accessibility list, another accessibility service's page (such as TalkBack), another app's App info, the app list and emergency information.
+26. Use emergency access if a Focus Mode or Night Lock is on, and repeat one item from step 24. It is still blocked.
+27. The protection switch cannot be turned off during a lock. It can afterwards.
+28. Write down any page that behaved differently. If you use a second language, repeat step 24 in it.
+
+## F. Night Lock
+
+29. Tap **Test for 5 minutes**. Only **Call**, **Emergency access** and **Lock phone** are offered. Other apps and Settings are blocked.
+30. During the test: take a phone call, open the emergency call screen (do not dial), type with the keyboard, and let an alarm ring and stop it.
+31. Set Night Lock to start in 15 minutes. A reminder comes 10 minutes before. Change the start time and check that the reminder moves.
+32. Leave it on overnight and restart once. It still locks, and it ends on time. The next evening it reminds you and locks again.
+
+## G. Time and statistics
+
+33. On Android 13 or newer, with internet: start a 10 minute session and set the clock two hours ahead. The session stays. Set the clock back to automatic. It still ends on time.
+34. Change the time zone during a session. The time left stays the same.
+35. Keep Focus Mode running past midnight. Statistics puts the time on both days.
+36. Turn notifications off. Locks still work, and Settings shows notifications "not allowed".
+
+## H. Uninstall
+
+37. With no lock running, turn off device admin, then uninstall. It removes normally.
