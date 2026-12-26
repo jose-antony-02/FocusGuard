@@ -1,5 +1,17 @@
 # FocusGuard architecture
 
+## How it works
+
+Think of FocusGuard as a doorkeeper for your phone.
+
+1. You give it a list of apps and say when they should stay closed.
+2. It writes down when each lock ends, so a restart does not make it forget.
+3. Android tells it when an app opens on screen (through the accessibility service).
+4. If that app is on the list and a lock is running, FocusGuard sends you to the home screen and shows a "blocked" message.
+5. At night, Night Lock turns this round: only the important things, like calls and alarms, are let through.
+
+The rest of this page is for developers.
+
 ## Overview
 
 ```
@@ -22,7 +34,8 @@ There is no server and no database library. Everything is stored in SharedPrefer
 | `NightRules` | Pure decision: allow, show the Night screen or lock; fail-safe limits |
 | `TamperRules` | Pure decision: does this screen switch FocusGuard off |
 | `Blocker` | Which packages are blocked and how the block screen is shown |
-| `DeviceSignals` | Calls, alarms, keyboards, dialer |
+| `DeviceSignals` | Calls, alarms, clock apps, device admin |
+| `SystemLookups` | Keyboards, launcher and dialers, cached briefly |
 | `FocusAlarms` | Alarms for the next state change and the two reminders |
 | `FocusController` | Brings alarms, the monitor service and the widget in line with the state |
 
