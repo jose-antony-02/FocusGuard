@@ -50,7 +50,9 @@ Every night from 10 PM to 10 AM, the phone only does the important things: calls
 - Tap **Turn on** to use it every night.
 - Tap **Change times** to pick other hours. You cannot change them or turn it off while it is running.
 
-The main screen also has a **widget** you can add to your phone's home screen. It shows what is locked and can start Focus Mode. It can never stop a lock.
+### Widget
+
+FocusGuard also has a **widget**, a small box you can add to your phone's home screen. It shows what is locked and can start Focus Mode. It can never stop a lock.
 
 ## In an emergency
 
